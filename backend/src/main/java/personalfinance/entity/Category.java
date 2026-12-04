@@ -7,6 +7,12 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
 @Entity
 @Table(name = "categories")
 @Data
@@ -40,4 +46,30 @@ public class Category {
     @JoinColumn(name = "user_id")
     @JsonIgnore
     private User user;
+
+    public static List<Category> resolveEffectiveForUser(List<Category> raw) {
+        if (raw == null || raw.isEmpty()) return List.of();
+        Set<String> overriddenKeys = new HashSet<>();
+        List<Category> userOwned = new ArrayList<>();
+        for (Category c : raw) {
+            if (c.getUser() != null) {
+                overriddenKeys.add(effectiveKey(c));
+                userOwned.add(c);
+            }
+        }
+        List<Category> result = new ArrayList<>(raw.size());
+        for (Category c : raw) {
+            if (c.getUser() == null && !overriddenKeys.contains(effectiveKey(c))) {
+                result.add(c);
+            }
+        }
+        result.addAll(userOwned);
+        return result;
+    }
+
+    public static String effectiveKey(Category c) {
+        String type = c.getType() != null ? c.getType().trim().toUpperCase(Locale.ROOT) : "";
+        String name = c.getName() != null ? c.getName().trim().toLowerCase(Locale.ROOT) : "";
+        return type + "|" + name;
+    }
 }

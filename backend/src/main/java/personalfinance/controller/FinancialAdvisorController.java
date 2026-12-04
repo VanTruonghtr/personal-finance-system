@@ -59,7 +59,7 @@ public class FinancialAdvisorController {
         Long userId = currentUser.getId();
         List<Wallet> wallets = walletRepository.findByUserId(userId);
         List<Transaction> allTx = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(userId);
-        List<Category> categories = categoryRepository.findByUserIsNullOrUserId(userId);
+        List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
         List<SavingsGoal> goals = goalRepository.findByUserId(userId);
 
         YearMonth targetYm = parseTargetYearMonth(month);
@@ -260,7 +260,7 @@ public class FinancialAdvisorController {
 
         List<Wallet> wallets = walletRepository.findByUserId(userId);
         List<Transaction> allTx = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(userId);
-        List<Category> categories = categoryRepository.findByUserIsNullOrUserId(userId);
+        List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
         List<SavingsGoal> goals = goalRepository.findByUserId(userId);
         List<RecurringTransaction> recurrings = recurringRepository.findByUserId(userId);
 

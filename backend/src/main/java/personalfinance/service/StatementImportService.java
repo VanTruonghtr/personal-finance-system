@@ -87,7 +87,7 @@ public class StatementImportService {
 
     public ImportPreviewResponse preview(List<ImportRowRequest> rows, Long defaultWalletId, Long userId) {
         List<Transaction> existing = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(userId);
-        List<Category> categories = categoryRepository.findByUserIsNullOrUserId(userId);
+        List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
         List<CategoryRule> rules = categoryRuleRepository.findByUserIdOrderByPriorityDescIdDesc(userId);
         return buildPreview(rows, defaultWalletId, existing, categories, rules);
     }

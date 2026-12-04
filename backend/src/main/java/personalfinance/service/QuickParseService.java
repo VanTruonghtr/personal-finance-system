@@ -67,7 +67,7 @@ public class QuickParseService {
 
     public QuickParseResult parseForUser(String rawInput, Long userId) {
         List<Wallet> wallets = walletRepository.findByUserId(userId);
-        List<Category> categories = categoryRepository.findByUserIsNullOrUserId(userId);
+        List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
         List<CategoryRule> rules = categoryRuleRepository.findByUserIdOrderByPriorityDescIdDesc(userId);
         return parse(rawInput, wallets, categories, rules);
     }

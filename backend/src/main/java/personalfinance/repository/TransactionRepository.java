@@ -3,8 +3,10 @@ package personalfinance.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import personalfinance.entity.Category;
 import personalfinance.entity.Transaction;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -32,5 +34,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
         @Param("endDate") LocalDateTime endDate,
         @Param("keyword") String keyword,
         Pageable pageable
+    );
+
+    @Modifying
+    @Query("UPDATE Transaction t SET t.category = :newCategory WHERE t.user.id = :userId AND t.category.id = :oldCategoryId")
+    int reassignCategoryForUser(
+        @Param("userId") Long userId,
+        @Param("oldCategoryId") Long oldCategoryId,
+        @Param("newCategory") Category newCategory
     );
 }

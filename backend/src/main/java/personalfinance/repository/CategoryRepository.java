@@ -6,5 +6,6 @@ import java.util.List;
 
 public interface CategoryRepository extends JpaRepository<Category, Long> {
     List<Category> findByUserIsNullOrUserId(Long userId);
+    List<Category> findByUserIsNull();
     boolean existsByUserIsNull();
 }

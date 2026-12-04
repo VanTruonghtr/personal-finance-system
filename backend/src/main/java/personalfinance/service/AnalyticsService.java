@@ -108,7 +108,7 @@ public class AnalyticsService {
         YearMonth targetYm = resolveTargetYearMonth(monthParam);
         LocalDate today = LocalDate.now();
         List<Transaction> transactions = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(user.getId());
-        List<Category> categories = categoryRepository.findByUserIsNullOrUserId(user.getId());
+        List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(user.getId()));
         double userOverallBudget = user.getMonthlyBudgetLimit() != null ? user.getMonthlyBudgetLimit() : 0.0;
         return computeOverview(targetYm, today, transactions, categories, userOverallBudget);
     }
