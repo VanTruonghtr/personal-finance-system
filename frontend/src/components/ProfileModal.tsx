@@ -72,51 +72,51 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-[28px] max-w-md w-full p-6 shadow-xl">
+      <div className="bg-white rounded-2xl border border-black/[0.09] max-w-md w-full p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-[#1d1d1f] flex items-center gap-2">
-            <UserIcon className="w-5 h-5 text-[#0071e3]" /> Hồ sơ & Ngân sách tổng
+          <h3 className="text-lg font-bold text-[#141413] flex items-center gap-2">
+            <UserIcon className="w-5 h-5 text-[#141413]" /> Hồ sơ & Ngân sách tổng
           </h3>
-          <button type="button" onClick={onClose} className="p-1.5 text-[#86868b] hover:text-[#1d1d1f] hover:bg-black/[0.05] rounded-full cursor-pointer">
+          <button type="button" onClick={onClose} className="p-1.5 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {error && <div className="mb-3 p-3 rounded-2xl bg-[#ff3b30]/10 text-[#d70015] text-xs font-medium">{error}</div>}
-        {success && <div className="mb-3 p-3 rounded-2xl bg-[#34c759]/12 text-[#248a3d] text-xs font-medium">{success}</div>}
+        {error && <div className="mb-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-[#B9382C] text-xs font-medium">{error}</div>}
+        {success && <div className="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-[#1F5F5B] text-xs font-medium">{success}</div>}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-[#1d1d1f] mb-1">Email tài khoản</label>
-            <input type="text" value={user?.email || ''} disabled className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f2f2f7] text-sm text-[#6e6e73]" />
+            <label className="block text-sm font-medium text-[#141413] mb-1">Email tài khoản</label>
+            <input type="text" value={user?.email || ''} disabled className="w-full px-3.5 py-2.5 rounded-lg bg-[#f7f7f5] border border-black/[0.06] text-sm text-[#575753]" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-[#1d1d1f] mb-1">Họ và tên hiển thị</label>
+            <label className="block text-sm font-medium text-[#141413] mb-1">Họ và tên hiển thị</label>
             <input
               type="text"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-black/[0.1] rounded-2xl text-sm"
+              className="w-full px-3.5 py-2.5 border border-black/[0.09] rounded-lg text-sm text-[#141413]"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-[#1d1d1f] mb-1">Ngân sách chi tiêu tổng/tháng (VNĐ)</label>
+            <label className="block text-sm font-medium text-[#141413] mb-1">Ngân sách chi tiêu tổng/tháng (VNĐ)</label>
             <input
               type="text"
               inputMode="numeric"
               value={monthlyBudget}
               onChange={(e) => setMonthlyBudget(formatInputMoney(e.target.value))}
               placeholder="VD: 10.000.000 (Để trống = cộng hạn mức từng danh mục)"
-              className="w-full px-3.5 py-2.5 border border-black/[0.1] rounded-2xl text-sm font-semibold"
+              className="w-full px-3.5 py-2.5 border border-black/[0.09] rounded-lg text-sm font-semibold text-[#141413] tabular-nums"
             />
-            <p className="text-[11px] text-[#6e6e73] mt-1">
-              Dùng để tính chỉ số "Hạn mức chi tiêu an toàn/ngày" và cảnh báo tốc độ tiêu dùng (Burn-rate).
+            <p className="text-[11px] text-[#575753] mt-1">
+              Dùng để tính chỉ số "Nên chi tối đa / ngày" và cảnh báo nhịp độ chi tiêu hàng tháng.
             </p>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-[#6e6e73] hover:bg-black/[0.05] rounded-full cursor-pointer">Hủy</button>
-            <button type="submit" disabled={loading} className="px-5 py-2 text-sm bg-[#1d1d1f] hover:bg-black text-white rounded-full font-medium cursor-pointer disabled:opacity-50">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-[#575753] hover:bg-[#f0efea] rounded-lg cursor-pointer">Hủy</button>
+            <button type="submit" disabled={loading} className="px-5 py-2 text-sm bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg font-medium cursor-pointer disabled:opacity-50">
               {loading ? 'Đang lưu...' : 'Lưu thay đổi'}
             </button>
           </div>

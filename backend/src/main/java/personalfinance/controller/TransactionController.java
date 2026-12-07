@@ -10,6 +10,8 @@ import personalfinance.service.QuickParseService;
 import personalfinance.service.StatementImportService;
 import personalfinance.service.TransactionService;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +39,7 @@ public class TransactionController {
         private String type;
         private Double amount;
         private String description;
+        private String transactionDate;
     }
 
     @Data
@@ -58,7 +61,8 @@ public class TransactionController {
         Long userId = currentUserService.getCurrentUserId();
         return ResponseEntity.ok(transactionService.createTransaction(
                 req.getWalletId(), req.getTargetWalletId(), req.getCategoryId(),
-                req.getType(), req.getAmount(), req.getDescription(), userId));
+                req.getType(), req.getAmount(), req.getDescription(),
+                parseOptionalDateTime(req.getTransactionDate()), userId));
     }
 
     @PostMapping("/quick-parse/preview")
@@ -79,6 +83,9 @@ public class TransactionController {
             return ResponseEntity.badRequest().body(Map.of("message", "Bạn cần tạo ít nhất 1 ví trước khi ghi giao dịch nhanh"));
         }
         Long categoryId = req.getCategoryId() != null ? req.getCategoryId() : parsed.getCategoryId();
+        LocalDateTime txDate = (parsed.getDateLabel() != null && parsed.getTransactionDate() != null)
+                ? LocalDate.parse(parsed.getTransactionDate()).atStartOfDay()
+                : LocalDateTime.now();
         Transaction created = transactionService.createTransaction(
                 walletId,
                 null,
@@ -86,6 +93,7 @@ public class TransactionController {
                 parsed.getType(),
                 parsed.getAmount(),
                 parsed.getDescription(),
+                txDate,
                 userId
         );
         return ResponseEntity.ok(Map.of(
@@ -115,7 +123,21 @@ public class TransactionController {
         Long userId = currentUserService.getCurrentUserId();
         return ResponseEntity.ok(transactionService.updateTransaction(
                 id, req.getWalletId(), req.getTargetWalletId(), req.getCategoryId(),
-                req.getType(), req.getAmount(), req.getDescription(), userId));
+                req.getType(), req.getAmount(), req.getDescription(),
+                parseOptionalDateTime(req.getTransactionDate()), userId));
+    }
+
+    private LocalDateTime parseOptionalDateTime(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String trimmed = raw.trim();
+        try {
+            if (trimmed.length() == 10) {
+                return LocalDate.parse(trimmed).atStartOfDay();
+            }
+            return LocalDateTime.parse(trimmed);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     @DeleteMapping("/{id}")

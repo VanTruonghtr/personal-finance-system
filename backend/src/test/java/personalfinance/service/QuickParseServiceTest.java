@@ -13,6 +13,7 @@ import personalfinance.repository.CategoryRepository;
 import personalfinance.repository.CategoryRuleRepository;
 import personalfinance.repository.WalletRepository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,6 +68,7 @@ class QuickParseServiceTest {
         assertEquals(15_500_000.0, res.getAmount());
         assertEquals(3L, res.getWalletId());
         assertEquals(12L, res.getCategoryId());
+        assertEquals("Lương tháng 11", res.getDescription());
     }
 
     @Test
@@ -76,8 +78,45 @@ class QuickParseServiceTest {
         assertEquals(120_500.0, res.getAmount());
         assertEquals(1L, res.getWalletId());
         assertEquals(11L, res.getCategoryId());
+        assertEquals("Đổ xăng xe", res.getDescription());
         assertNotNull(res.getMatchedRule());
         assertTrue(res.getMatchedRule().contains("Xăng"));
+    }
+
+    @Test
+    void shouldStripWalletPhraseWithPrefixesAndUnaccentedText() {
+        List<Wallet> viWallets = List.of(
+                Wallet.builder().id(1L).name("Ví Tiền Mặt").type("CASH").balance(1_000_000.0).build(),
+                Wallet.builder().id(2L).name("Momo").type("EWALLET").balance(2_000_000.0).build(),
+                Wallet.builder().id(3L).name("Vietcombank").type("BANK").balance(10_000_000.0).build()
+        );
+
+        QuickParseService.QuickParseResult r1 = quickParseService.parse("Mua cafe 35k bằng tien mat", viWallets, categories, rules);
+        assertTrue(r1.isValid());
+        assertEquals(1L, r1.getWalletId());
+        assertEquals("Mua cafe", r1.getDescription());
+
+        QuickParseService.QuickParseResult r2 = quickParseService.parse("Trà sữa 50k từ tài khoản VCB", viWallets, categories, rules);
+        assertTrue(r2.isValid());
+        assertEquals(3L, r2.getWalletId());
+        assertEquals("Trà sữa", r2.getDescription());
+
+        QuickParseService.QuickParseResult r3 = quickParseService.parse("45k ví Momo ăn sáng", viWallets, categories, rules);
+        assertTrue(r3.isValid());
+        assertEquals(2L, r3.getWalletId());
+        assertEquals("Ăn sáng", r3.getDescription());
+    }
+
+    @Test
+    void shouldDetectRelativeDatesAndCleanDescription() {
+        QuickParseService.QuickParseResult res = quickParseService.parse("Hôm qua ăn phở 50k ví Momo", wallets, categories, rules);
+        assertTrue(res.isValid());
+        assertEquals(50_000.0, res.getAmount());
+        assertEquals(2L, res.getWalletId());
+        assertEquals("Momo", res.getWalletName());
+        assertEquals("Hôm qua", res.getDateLabel());
+        assertEquals(LocalDate.now().minusDays(1).toString(), res.getTransactionDate());
+        assertEquals("Ăn phở", res.getDescription());
     }
 
     @Test

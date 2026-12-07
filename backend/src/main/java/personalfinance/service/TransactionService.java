@@ -81,6 +81,11 @@ public class TransactionService {
 
     @Transactional
     public Transaction updateTransaction(Long txId, Long newWalletId, Long newTargetWalletId, Long newCategoryId, String newType, Double newAmount, String newDescription, Long userId) {
+        return updateTransaction(txId, newWalletId, newTargetWalletId, newCategoryId, newType, newAmount, newDescription, null, userId);
+    }
+
+    @Transactional
+    public Transaction updateTransaction(Long txId, Long newWalletId, Long newTargetWalletId, Long newCategoryId, String newType, Double newAmount, String newDescription, LocalDateTime newTransactionDate, Long userId) {
         Transaction tx = transactionRepository.findByIdAndUserId(txId, userId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy giao dịch"));
 
@@ -145,6 +150,9 @@ public class TransactionService {
         tx.setType(newType);
         tx.setAmount(val);
         tx.setDescription(newDescription);
+        if (newTransactionDate != null) {
+            tx.setTransactionDate(newTransactionDate);
+        }
 
         return transactionRepository.save(tx);
     }

@@ -286,48 +286,48 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-[28px] max-w-3xl w-full p-6 max-h-[90dvh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-2xl border border-black/[0.09] max-w-3xl w-full p-6 max-h-[90dvh] flex flex-col overflow-hidden shadow-xl">
         <div className="flex items-center justify-between pb-4 border-b border-black/[0.06] shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#141413] text-white flex items-center justify-center">
               <FileSpreadsheet className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-[#1d1d1f]">Import & Đối soát Sao kê CSV / Excel</h3>
-              <p className="text-xs text-[#6e6e73]">Tự động ánh xạ cột, gán danh mục theo từ khóa và phát hiện trùng lặp</p>
+              <h3 className="text-lg font-bold text-[#141413]">Import & Đối soát Sao kê CSV / Excel</h3>
+              <p className="text-xs text-[#575753]">Tự động ánh xạ cột, gán danh mục theo từ khóa và phát hiện trùng lặp</p>
             </div>
           </div>
-          <button type="button" onClick={handleClose} className="p-1.5 text-[#86868b] hover:text-[#1d1d1f] hover:bg-black/[0.05] rounded-full cursor-pointer">
+          <button type="button" onClick={handleClose} className="p-1.5 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto py-4 space-y-4">
           {error && (
-            <div className="p-3 rounded-2xl bg-[#ff3b30]/10 border border-[#ff3b30]/20 text-[#d70015] text-xs font-medium">
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-[#B9382C] text-xs font-medium">
               {error}
             </div>
           )}
 
           {step === 'upload' && (
             <div className="space-y-4">
-              <div className="p-6 rounded-2xl border-2 border-dashed border-black/[0.12] bg-[#f5f5f7]/70 text-center space-y-3">
-                <Upload className="w-8 h-8 text-[#0071e3] mx-auto" />
+              <div className="p-6 rounded-xl border-2 border-dashed border-black/[0.12] bg-[#f7f7f5] text-center space-y-3">
+                <Upload className="w-8 h-8 text-[#141413] mx-auto" />
                 <div>
-                  <div className="text-sm font-semibold text-[#1d1d1f]">
+                  <div className="text-sm font-semibold text-[#141413]">
                     {fileName ? `Đã chọn: ${fileName} (${rawRows.length} dòng)` : 'Chọn tệp sao kê .CSV hoặc Excel (.XLSX / .XLS)'}
                   </div>
-                  <p className="text-xs text-[#6e6e73] mt-0.5">Hỗ trợ tệp CSV UTF-8 và bảng tính Excel xuất trực tiếp từ ngân hàng / ví điện tử</p>
+                  <p className="text-xs text-[#575753] mt-0.5">Hỗ trợ tệp CSV UTF-8 và bảng tính Excel xuất trực tiếp từ ngân hàng / ví điện tử</p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <label className="px-4 py-2 rounded-full bg-[#1d1d1f] hover:bg-black text-white text-xs font-semibold cursor-pointer">
+                  <label className="px-4 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold cursor-pointer">
                     Chọn tệp CSV / Excel
                     <input type="file" accept=".csv,.xlsx,.xls,.txt" onChange={handleFileChange} className="hidden" />
                   </label>
                   <button
                     type="button"
                     onClick={handleDownloadSample}
-                    className="px-4 py-2 rounded-full bg-white border border-black/[0.1] hover:bg-black/[0.04] text-[#1d1d1f] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-white border border-black/[0.09] hover:bg-[#f0efea] text-[#141413] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" /> Tải file CSV mẫu
                   </button>
@@ -335,36 +335,36 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
               </div>
 
               {headers.length > 0 && (
-                <div className="p-4 rounded-2xl bg-[#f5f5f7] space-y-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#6e6e73]">Cấu hình ánh xạ cột & Ví đích</div>
+                <div className="p-4 rounded-xl bg-[#f7f7f5] border border-black/[0.06] space-y-3">
+                  <div className="text-xs font-semibold text-[#575753]">Cấu hình ánh xạ cột & Ví đích</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div>
-                      <label className="block font-medium text-[#1d1d1f] mb-1">Ví áp dụng</label>
-                      <select value={walletId} onChange={(e) => setWalletId(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-black/[0.1] bg-white">
+                      <label className="block font-medium text-[#141413] mb-1">Ví áp dụng</label>
+                      <select value={walletId} onChange={(e) => setWalletId(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
                         {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="block font-medium text-[#1d1d1f] mb-1">Cột Ngày giao dịch</label>
-                      <select value={dateCol} onChange={(e) => setDateCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-black/[0.1] bg-white">
+                      <label className="block font-medium text-[#141413] mb-1">Cột Ngày giao dịch</label>
+                      <select value={dateCol} onChange={(e) => setDateCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
                         {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="block font-medium text-[#1d1d1f] mb-1">Cột Mô tả / Diễn giải</label>
-                      <select value={descCol} onChange={(e) => setDescCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-black/[0.1] bg-white">
+                      <label className="block font-medium text-[#141413] mb-1">Cột Mô tả / Diễn giải</label>
+                      <select value={descCol} onChange={(e) => setDescCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
                         {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="block font-medium text-[#1d1d1f] mb-1">Cột Số tiền (âm = Chi, dương = Thu)</label>
-                      <select value={amountCol} onChange={(e) => setAmountCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-black/[0.1] bg-white">
+                      <label className="block font-medium text-[#141413] mb-1">Cột Số tiền (âm = Chi, dương = Thu)</label>
+                      <select value={amountCol} onChange={(e) => setAmountCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
                         {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
                       </select>
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block font-medium text-[#1d1d1f] mb-1">Cột Loại giao dịch (Tùy chọn)</label>
-                      <select value={typeCol} onChange={(e) => setTypeCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-black/[0.1] bg-white">
+                      <label className="block font-medium text-[#141413] mb-1">Cột Loại giao dịch (Tùy chọn)</label>
+                      <select value={typeCol} onChange={(e) => setTypeCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
                         <option value={-1}>-- Tự suy luận từ dấu (+/-) số tiền --</option>
                         {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
                       </select>
@@ -377,17 +377,17 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
 
           {step === 'preview' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-[#f5f5f7] text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-[#f7f7f5] border border-black/[0.06] text-xs">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-semibold text-[#1d1d1f]">Tổng: {previewRows.length} dòng</span>
-                  <span className="text-[#248a3d] font-semibold">Hợp lệ: {validNonDupCount}</span>
+                  <span className="font-semibold text-[#141413]">Tổng: {previewRows.length} dòng</span>
+                  <span className="text-[#1F5F5B] font-semibold">Hợp lệ: {validNonDupCount}</span>
                   {duplicateCount > 0 && (
-                    <span className="inline-flex items-center gap-1 text-[#d70015] font-semibold">
+                    <span className="inline-flex items-center gap-1 text-[#B9382C] font-semibold">
                       <AlertTriangle className="w-3.5 h-3.5" /> Trùng lặp: {duplicateCount}
                     </span>
                   )}
                 </div>
-                <label className="inline-flex items-center gap-2 font-medium text-[#1d1d1f] cursor-pointer">
+                <label className="inline-flex items-center gap-2 font-medium text-[#141413] cursor-pointer">
                   <input type="checkbox" checked={skipDuplicates} onChange={(e) => setSkipDuplicates(e.target.checked)} className="rounded" />
                   Tự động bỏ qua dòng trùng lặp
                 </label>
@@ -398,20 +398,20 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                   <div
                     key={row.rowIndex}
                     className={
-                      'p-3 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ' +
-                      (row.duplicate ? 'bg-[#ff3b30]/[0.05] border-[#ff3b30]/25 opacity-80' : 'bg-white border-black/[0.07]')
+                      'p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ' +
+                      (row.duplicate ? 'bg-rose-50/60 border-rose-200 opacity-85' : 'bg-white border-black/[0.07]')
                     }
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-[#1d1d1f] truncate">{row.description}</span>
+                        <span className="font-semibold text-[#141413] truncate">{row.description}</span>
                         {row.duplicate && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#ff3b30]/15 text-[#d70015] text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-md bg-rose-100 text-[#B9382C] text-[10px] font-bold">
                             TRÙNG LẶP
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[#6e6e73] mt-0.5">
+                      <div className="text-[11px] text-[#575753] mt-0.5">
                         {row.date?.slice(0, 10)} {row.duplicateReason ? `• ${row.duplicateReason}` : ''}
                       </div>
                     </div>
@@ -420,14 +420,14 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                       <select
                         value={row.categoryId || 0}
                         onChange={(e) => updateRowCategory(row.rowIndex, Number(e.target.value))}
-                        className="px-2.5 py-1.5 rounded-full border border-black/[0.1] bg-[#f5f5f7] text-xs max-w-[140px]"
+                        className="px-2.5 py-1.5 rounded-lg border border-black/[0.09] bg-[#f7f7f5] text-xs max-w-[140px]"
                       >
                         <option value={0}>Chưa phân loại</option>
                         {categories.filter((c) => c.type === row.type).map((c) => (
                           <option key={c.id} value={c.id}>{c.name}</option>
                         ))}
                       </select>
-                      <span className={'font-bold tabular-nums min-w-[92px] text-right ' + (row.type === 'INCOME' ? 'text-[#248a3d]' : 'text-[#d70015]')}>
+                      <span className={'font-bold tabular-nums min-w-[92px] text-right ' + (row.type === 'INCOME' ? 'text-[#1F5F5B]' : 'text-[#C25432]')}>
                         {row.type === 'INCOME' ? '+' : '-'}{formatVND(row.amount)}
                       </span>
                     </div>
@@ -439,10 +439,10 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
 
           {step === 'done' && commitResult && (
             <div className="py-8 text-center space-y-3">
-              <CheckCircle2 className="w-12 h-12 text-[#248a3d] mx-auto" />
-              <div className="text-lg font-bold text-[#1d1d1f]">Đối soát & Nhập sao kê thành công!</div>
-              <div className="text-sm text-[#6e6e73]">
-                Đã nhập <strong className="text-[#248a3d]">{commitResult.importedCount}</strong> giao dịch ({formatVND(commitResult.totalImportedAmount)})
+              <CheckCircle2 className="w-12 h-12 text-[#1F5F5B] mx-auto" />
+              <div className="text-lg font-bold text-[#141413]">Đối soát & Nhập sao kê thành công!</div>
+              <div className="text-sm text-[#575753]">
+                Đã nhập <strong className="text-[#1F5F5B] tabular-nums">{commitResult.importedCount}</strong> giao dịch ({formatVND(commitResult.totalImportedAmount)})
                 {commitResult.skippedDuplicates > 0 && ` • Đã loại bỏ ${commitResult.skippedDuplicates} giao dịch trùng lặp`}.
               </div>
             </div>
@@ -452,12 +452,12 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
         <div className="pt-4 border-t border-black/[0.06] flex justify-end gap-2 shrink-0">
           {step === 'upload' && (
             <>
-              <button type="button" onClick={handleClose} className="px-4 py-2 rounded-full text-sm text-[#6e6e73] hover:bg-black/[0.05] cursor-pointer">Hủy</button>
+              <button type="button" onClick={handleClose} className="px-4 py-2 rounded-lg text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer">Hủy</button>
               <button
                 type="button"
                 disabled={loading || rawRows.length === 0}
                 onClick={handlePreview}
-                className="px-5 py-2 rounded-full bg-[#1d1d1f] hover:bg-black disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
+                className="px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
               >
                 {loading ? 'Đang đối soát...' : 'Tiếp tục & Kiểm tra trùng lặp'}
               </button>
@@ -465,19 +465,19 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
           )}
           {step === 'preview' && (
             <>
-              <button type="button" onClick={() => setStep('upload')} className="px-4 py-2 rounded-full text-sm text-[#6e6e73] hover:bg-black/[0.05] cursor-pointer">Quay lại</button>
+              <button type="button" onClick={() => setStep('upload')} className="px-4 py-2 rounded-lg text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer">Quay lại</button>
               <button
                 type="button"
                 disabled={loading || validNonDupCount === 0}
                 onClick={handleCommit}
-                className="px-5 py-2 rounded-full bg-[#1d1d1f] hover:bg-black disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
+                className="px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
               >
                 {loading ? 'Đang lưu...' : `Nhập ${validNonDupCount} giao dịch hợp lệ`}
               </button>
             </>
           )}
           {step === 'done' && (
-            <button type="button" onClick={handleClose} className="px-5 py-2 rounded-full bg-[#1d1d1f] text-white text-sm font-medium cursor-pointer">Hoàn tất</button>
+            <button type="button" onClick={handleClose} className="px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-sm font-medium cursor-pointer">Hoàn tất</button>
           )}
         </div>
       </div>

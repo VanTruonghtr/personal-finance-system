@@ -14,6 +14,7 @@ import personalfinance.repository.CategoryRuleRepository;
 import personalfinance.repository.WalletRepository;
 
 import java.text.Normalizer;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -63,6 +64,8 @@ public class QuickParseService {
         private String categoryName;
         private String categoryColor;
         private String matchedRule;
+        private String transactionDate;
+        private String dateLabel;
     }
 
     public QuickParseResult parseForUser(String rawInput, Long userId) {
@@ -119,7 +122,7 @@ public class QuickParseService {
 
         String normalized = normalize(text);
 
-        Wallet matchedWallet = matchWallet(normalized, wallets);
+        WalletMatch walletMatch = matchWallet(normalized, wallets);
 
         String type = "EXPENSE";
         if (explicitPlus) {
@@ -138,8 +141,24 @@ public class QuickParseService {
             type = catMatch.category.getType();
         }
 
-        String description = buildCleanDescription(text, matchStart, matchEnd, matchedWallet);
+        LocalDate parsedDate = LocalDate.now();
+        String dateLabel = null;
+        String datePhrase = null;
+        if (containsWordOrPhrase(normalized, "hom kia")) {
+            parsedDate = parsedDate.minusDays(2);
+            dateLabel = "Hôm kia";
+            datePhrase = "hom kia";
+        } else if (containsWordOrPhrase(normalized, "hom qua")) {
+            parsedDate = parsedDate.minusDays(1);
+            dateLabel = "Hôm qua";
+            datePhrase = "hom qua";
+        } else if (containsWordOrPhrase(normalized, "hom nay")) {
+            datePhrase = "hom nay";
+        }
 
+        String description = buildCleanDescription(text, matchStart, matchEnd, walletMatch, datePhrase);
+
+        Wallet matchedWallet = walletMatch != null ? walletMatch.wallet() : null;
         if (matchedWallet == null && wallets != null && !wallets.isEmpty()) {
             matchedWallet = wallets.get(0);
         }
@@ -156,6 +175,8 @@ public class QuickParseService {
                 .categoryName(catMatch != null && catMatch.category != null ? catMatch.category.getName() : null)
                 .categoryColor(catMatch != null && catMatch.category != null ? catMatch.category.getColor() : null)
                 .matchedRule(catMatch != null ? catMatch.reason : null)
+                .transactionDate(parsedDate.toString())
+                .dateLabel(dateLabel)
                 .build();
     }
 
@@ -193,9 +214,12 @@ public class QuickParseService {
         return Math.round(value);
     }
 
-    private Wallet matchWallet(String normalizedText, List<Wallet> wallets) {
+    private record WalletMatch(Wallet wallet, String matchedPhrase) {}
+
+    private WalletMatch matchWallet(String normalizedText, List<Wallet> wallets) {
         if (wallets == null || wallets.isEmpty()) return null;
         Wallet best = null;
+        String bestPhrase = null;
         int bestLen = 0;
 
         for (Wallet w : wallets) {
@@ -203,10 +227,19 @@ public class QuickParseService {
             String normName = normalize(w.getName());
             if (normName.length() > bestLen && containsWordOrPhrase(normalizedText, normName)) {
                 best = w;
+                bestPhrase = normName;
                 bestLen = normName.length();
             }
+            if (normName.startsWith("vi ")) {
+                String shortName = normName.substring(3).trim();
+                if (!shortName.isEmpty() && shortName.length() > bestLen && containsWordOrPhrase(normalizedText, shortName)) {
+                    best = w;
+                    bestPhrase = shortName;
+                    bestLen = shortName.length();
+                }
+            }
         }
-        if (best != null) return best;
+        if (best != null) return new WalletMatch(best, bestPhrase);
 
         Map<String, List<String>> walletAliases = Map.of(
                 "CASH", List.of("tien mat", "cash", "vi mat"),
@@ -217,7 +250,7 @@ public class QuickParseService {
             List<String> aliases = walletAliases.getOrDefault(w.getType(), List.of());
             for (String alias : aliases) {
                 if (containsWordOrPhrase(normalizedText, alias)) {
-                    return w;
+                    return new WalletMatch(w, alias);
                 }
             }
         }
@@ -287,20 +320,76 @@ public class QuickParseService {
         return null;
     }
 
-    private String buildCleanDescription(String rawText, int amountStart, int amountEnd, Wallet matchedWallet) {
+    private static final Set<String> WALLET_CONNECTORS = Set.of(
+            "vi", "tk", "tu", "bang", "qua", "vao", "the"
+    );
+
+    private String buildCleanDescription(String rawText, int amountStart, int amountEnd, WalletMatch walletMatch, String datePhrase) {
         StringBuilder sb = new StringBuilder();
         if (amountStart > 0) sb.append(rawText, 0, amountStart);
         sb.append(" ");
         if (amountEnd >= 0 && amountEnd < rawText.length()) sb.append(rawText.substring(amountEnd));
 
         String cleaned = sb.toString().replaceAll("\\s+", " ").trim();
-        if (matchedWallet != null && matchedWallet.getName() != null) {
-            String escaped = Pattern.quote(matchedWallet.getName());
-            cleaned = cleaned.replaceAll("(?i)(?:bằng|bang|từ|tu|qua|ví|vi)?\\s*" + escaped, " ").trim();
+        if (cleaned.isEmpty()) return "";
+
+        if (datePhrase != null && !datePhrase.isBlank()) {
+            cleaned = stripPhrase(cleaned, datePhrase, false);
         }
-        cleaned = cleaned.replaceAll("(?i)\\b(?:ví|vi|bằng|bang|qua|tài khoản|tk)\\s*$", "").trim();
-        cleaned = cleaned.replaceAll("\\s+", " ").trim();
+
+        if (walletMatch != null && walletMatch.matchedPhrase() != null && !walletMatch.matchedPhrase().isBlank()) {
+            cleaned = stripPhrase(cleaned, walletMatch.matchedPhrase(), true);
+        }
+
+        cleaned = cleaned.replaceAll("^[-,:;\\s]+|[-,:;\\s]+$", "").replaceAll("\\s+", " ").trim();
+        if (!cleaned.isEmpty() && Character.isLowerCase(cleaned.charAt(0))) {
+            cleaned = Character.toUpperCase(cleaned.charAt(0)) + cleaned.substring(1);
+        }
         return cleaned;
+    }
+
+    private String stripPhrase(String input, String normalizedPhrase, boolean stripWalletPrefixes) {
+        List<String> origTokens = new ArrayList<>(Arrays.asList(input.split("\\s+")));
+        String[] phraseTokens = normalizedPhrase.trim().split("\\s+");
+
+        boolean removedAny = true;
+        while (removedAny && origTokens.size() >= phraseTokens.length) {
+            removedAny = false;
+            String[] normTokens = new String[origTokens.size()];
+            for (int i = 0; i < origTokens.size(); i++) {
+                normTokens[i] = normalize(origTokens.get(i));
+            }
+
+            for (int start = 0; start <= normTokens.length - phraseTokens.length; start++) {
+                boolean match = true;
+                for (int k = 0; k < phraseTokens.length; k++) {
+                    if (!normTokens[start + k].equals(phraseTokens[k])) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (!match) continue;
+
+                int stripStart = start;
+                if (stripWalletPrefixes) {
+                    while (stripStart > 0) {
+                        String prev = normTokens[stripStart - 1];
+                        if (stripStart >= 2 && "khoan".equals(prev) && "tai".equals(normTokens[stripStart - 2])) {
+                            stripStart -= 2;
+                        } else if (WALLET_CONNECTORS.contains(prev)) {
+                            stripStart -= 1;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                int stripEnd = start + phraseTokens.length;
+                origTokens.subList(stripStart, stripEnd).clear();
+                removedAny = true;
+                break;
+            }
+        }
+        return String.join(" ", origTokens);
     }
 
     public static String normalize(String input) {

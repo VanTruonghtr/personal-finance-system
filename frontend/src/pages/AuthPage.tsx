@@ -204,17 +204,15 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f5f5f7] p-4 relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-32 -left-24 w-96 h-96 rounded-full bg-[#0071e3]/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-24 w-96 h-96 rounded-full bg-[#5856d6]/10 blur-3xl" />
-      <div className="relative w-full max-w-md apple-glass-strong apple-tab-enter rounded-[28px] shadow-[0_12px_40px_-10px_rgba(0,0,0,0.12)] border border-white/80 p-6 sm:p-8">
+    <div className="min-h-screen flex items-center justify-center bg-[#f7f7f5] p-4">
+      <div className="w-full max-w-md bg-white apple-tab-enter rounded-xl shadow-xs border border-black/[0.09] p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-[14px] bg-gradient-to-br from-[#0071e3] to-[#2997ff] text-white flex items-center justify-center shadow-md shadow-[#0071e3]/25 shrink-0">
-            <Wallet className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-lg bg-[#141413] text-white flex items-center justify-center shrink-0">
+            <Wallet className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">HTR FinMind</h1>
-            <p className="text-xs text-slate-500">Hệ thống quản lý tài chính cá nhân</p>
+            <h1 className="text-lg font-bold text-[#141413] leading-tight">HTR FinMind</h1>
+            <p className="text-xs text-[#575753]">Hệ thống quản lý tài chính cá nhân</p>
           </div>
         </div>
 
@@ -371,7 +369,7 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-[#0071e3] hover:bg-[#0077ed] text-white font-medium rounded-full text-sm flex items-center justify-center gap-2 shadow-sm shadow-[#0071e3]/25 transition cursor-pointer disabled:opacity-60"
+            className="w-full py-2.5 px-4 bg-[#141413] hover:bg-[#2a2a28] text-white font-medium rounded-lg text-sm flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
           >
             {loading
               ? 'Đang xử lý...'
@@ -417,7 +415,7 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
             <button
               type="button"
               onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-              className="text-[#0071e3] font-semibold hover:underline cursor-pointer"
+              className="text-[#0f766e] font-semibold hover:underline cursor-pointer"
             >
               {mode === 'login' ? 'Đăng ký miễn phí' : 'Đăng nhập'}
             </button>

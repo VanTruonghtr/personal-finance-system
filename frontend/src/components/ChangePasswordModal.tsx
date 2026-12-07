@@ -62,46 +62,46 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <div className="bg-white rounded-2xl border border-black/[0.09] max-w-md w-full p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#0071e3]" /> Đổi mật khẩu
+          <h3 className="text-lg font-bold text-[#141413] flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-[#141413]" /> Đổi mật khẩu
           </h3>
           <button
             type="button"
             onClick={handleClose}
-            className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+            className="p-1 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-medium">
+          <div className="mb-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-[#B9382C] text-xs font-medium">
             {error}
           </div>
         )}
         {success && (
-          <div className="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+          <div className="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-[#1F5F5B] text-xs font-medium">
             {success}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Mật khẩu hiện tại</label>
+            <label className="block text-sm font-medium text-[#141413] mb-1">Mật khẩu hiện tại</label>
             <input
               type="password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="Nhập mật khẩu đang dùng"
-              className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2 border border-black/[0.09] rounded-lg text-sm focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Mật khẩu mới</label>
+            <label className="block text-sm font-medium text-[#141413] mb-1">Mật khẩu mới</label>
             <input
               type="password"
               required
@@ -109,12 +109,12 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Tối thiểu 6 ký tự"
-              className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2 border border-black/[0.09] rounded-lg text-sm focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Xác nhận mật khẩu mới</label>
+            <label className="block text-sm font-medium text-[#141413] mb-1">Xác nhận mật khẩu mới</label>
             <input
               type="password"
               required
@@ -122,7 +122,7 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Nhập lại mật khẩu mới"
-              className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2 border border-black/[0.09] rounded-lg text-sm focus:outline-none"
             />
           </div>
 
@@ -130,14 +130,14 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              className="px-4 py-2 text-sm text-[#575753] hover:bg-[#f0efea] rounded-lg cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 text-sm bg-[#0071e3] hover:bg-[#0077ed] text-white rounded-full font-medium cursor-pointer disabled:opacity-60"
+              className="px-4 py-2 text-sm bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg font-medium cursor-pointer disabled:opacity-60"
             >
               {loading ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
             </button>
