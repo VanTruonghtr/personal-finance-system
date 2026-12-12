@@ -348,6 +348,7 @@ export default function App() {
   const TX_PAGE_SIZE = 20;
   const [catTypeFilter, setCatTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
   const [showMobileTxFilters, setShowMobileTxFilters] = useState<boolean>(false);
+  const [aiMobileView, setAiMobileView] = useState<'chat' | 'report'>('chat');
   const [tabAnimClass, setTabAnimClass] = useState<'apple-tab-enter' | 'tab-slide-left' | 'tab-slide-right'>('apple-tab-enter');
   const [sheetDragY, setSheetDragY] = useState<number>(0);
   const sheetDragYRef = useRef<number>(0);
@@ -2484,235 +2485,249 @@ export default function App() {
         )}
 
         {activeTab === 'ai' && (
-          <div key="tab-ai" className="space-y-6 apple-tab-enter">
-            {aiLoading && !aiReport ? (
-              <div className="bg-white p-12 rounded-2xl border border-slate-100 text-center text-slate-500">
-                Đang phân tích dữ liệu tài chính của bạn...
-              </div>
-            ) : aiReport ? (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  <div className="bg-[#141413] text-white p-6 rounded-xl border border-black/10">
+          <div key="tab-ai" className="space-y-4 lg:space-y-6 apple-tab-enter">
+            {/* Bộ chuyển 2 chế độ riêng cho Mobile / PWA */}
+            <div className="lg:hidden grid grid-cols-2 p-1 rounded-xl bg-[#f0efea]">
+              <button
+                type="button"
+                onClick={() => setAiMobileView('chat')}
+                className={'py-2 rounded-lg text-xs font-semibold transition cursor-pointer ' + (aiMobileView === 'chat' ? 'bg-white text-[#141413] shadow-2xs' : 'text-[#575753]')}
+              >
+                Hỏi đáp AI
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiMobileView('report')}
+                className={'py-2 rounded-lg text-xs font-semibold transition cursor-pointer ' + (aiMobileView === 'report' ? 'bg-white text-[#141413] shadow-2xs' : 'text-[#575753]')}
+              >
+                Phân tích & Điểm số
+              </button>
+            </div>
+
+            {/* Khối Điểm sức khỏe & KPI (hiện ở Desktop hoặc khi chọn tab "Phân tích & Điểm số" trên Mobile) */}
+            <div className={aiMobileView === 'report' ? 'block space-y-4 lg:space-y-6' : 'hidden lg:block lg:space-y-6'}>
+              {aiLoading && !aiReport ? (
+                <div className="bg-white p-10 rounded-2xl border border-black/[0.08] text-center text-xs text-[#575753]">
+                  Đang phân tích dữ liệu tài chính của bạn...
+                </div>
+              ) : aiReport ? (
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 apple-stagger">
+                  <div className="col-span-2 lg:col-span-1 bg-[#141413] text-white p-5 sm:p-6 rounded-2xl border border-black/10 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs text-white/70 font-medium">Điểm sức khỏe tài chính</span>
-                      <Bot className="w-5 h-5 text-white/80" />
+                      <Bot className="w-4 h-4 text-white/80" />
                     </div>
-                    <div className="flex items-baseline gap-2 my-1">
-                      <span className="text-4xl font-extrabold">{aiReport.healthScore}</span>
+                    <div className="flex items-baseline gap-2 my-1 tabular-nums">
+                      <span className="text-3xl sm:text-4xl font-extrabold">{aiReport.healthScore}</span>
                       <span className="text-sm text-white/60">/ 100 điểm</span>
                     </div>
-                    <div className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-semibold mt-1">
-                      Đánh giá: {aiReport.healthLabel}
+                    <div className="inline-block w-fit px-2.5 py-0.5 rounded-md bg-white/15 text-xs font-semibold mt-1">
+                      {aiReport.healthLabel}
                     </div>
                   </div>
 
-                  <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
+                  <div className="bg-white p-4 sm:p-6 rounded-2xl border border-black/[0.08] shadow-2xs flex flex-col justify-between">
                     <div className="text-xs font-medium text-[#575753] mb-1">Tỷ lệ tiết kiệm ròng</div>
-                    <div className={'text-3xl font-extrabold my-1 tabular-nums ' + (aiReport.savingsRate >= 20 ? 'text-[#1F5F5B]' : aiReport.savingsRate >= 0 ? 'text-[#C4922B]' : 'text-[#B9382C]')}>
+                    <div className={'text-2xl sm:text-3xl font-extrabold my-1 tabular-nums ' + (aiReport.savingsRate >= 20 ? 'text-[#1F5F5B]' : aiReport.savingsRate >= 0 ? 'text-[#C4922B]' : 'text-[#B9382C]')}>
                       {aiReport.savingsRate}%
                     </div>
-                    <p className="text-xs text-slate-500">
-                      Chuẩn quy tắc 50/30/20 khuyến nghị tối thiểu <strong>20%</strong> thu nhập dành cho tích lũy.
+                    <p className="text-[11px] sm:text-xs text-[#575753] leading-relaxed">
+                      Khuyến nghị tối thiểu <strong>20%</strong> thu nhập cho tích lũy.
                     </p>
                   </div>
 
-                  <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                    <div className="text-xs font-medium text-[#575753] mb-1">Điểm nghẽn chi tiêu lớn nhất</div>
-                    <div className="text-xl font-bold text-[#141413] my-1 truncate">{aiReport.topCategoryName}</div>
-                    <p className="text-xs text-[#575753] tabular-nums">
-                      Chiếm <strong className="text-[#C25432]">{aiReport.topCategoryPct}%</strong> tổng chi ({formatVND(aiReport.topCategoryAmount)})
+                  <div className="bg-white p-4 sm:p-6 rounded-2xl border border-black/[0.08] shadow-2xs flex flex-col justify-between">
+                    <div className="text-xs font-medium text-[#575753] mb-1">Chi tiêu lớn nhất</div>
+                    <div className="text-base sm:text-xl font-bold text-[#141413] my-1 truncate">{aiReport.topCategoryName}</div>
+                    <p className="text-[11px] sm:text-xs text-[#575753] tabular-nums">
+                      Chiếm <strong className="text-[#C25432]">{aiReport.topCategoryPct}%</strong> ({formatVND(aiReport.topCategoryAmount)})
                     </p>
                   </div>
                 </div>
+              ) : (
+                <div className="bg-white p-8 rounded-2xl border border-black/[0.08] text-center space-y-3">
+                  <p className="text-[#575753] text-xs">Chưa tải được dữ liệu phân tích từ máy chủ.</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchAiAnalysis(selectedMonth)}
+                    className="px-4 py-2 bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                  >
+                    Tải lại phân tích
+                  </button>
+                </div>
+              )}
+            </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-                  <div className="lg:col-span-3 bg-white p-4 sm:p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <Bot className="w-5 h-5 text-[#141413]" /> Chẩn đoán & Khuyến nghị từ dữ liệu thực tế
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => fetchAiAnalysis(selectedMonth)}
-                        className="text-xs text-[#0f766e] font-semibold hover:underline cursor-pointer"
-                      >
-                        Làm mới phân tích
-                      </button>
-                    </div>
-
-                    <div className="space-y-3">
-                      {(aiReport.insights || []).map((item: any, idx: number) => {
-                        const isDanger = item.level === 'DANGER';
-                        const isWarn = item.level === 'WARNING';
-                        const isGood = item.level === 'GOOD';
-                        return (
-                          <div
-                            key={idx}
-                            className={
-                              'p-4 rounded-xl border ' +
-                              (isDanger
-                                ? 'bg-rose-50/70 border-rose-200'
-                                : isWarn
-                                ? 'bg-amber-50/70 border-amber-200'
-                                : isGood
-                                ? 'bg-emerald-50/70 border-emerald-200'
-                                : 'bg-slate-50 border-slate-200')
-                            }
-                          >
-                            <div className="flex items-start gap-2.5">
-                              {isDanger || isWarn ? (
-                                <ShieldAlert className={'w-5 h-5 shrink-0 mt-0.5 ' + (isDanger ? 'text-rose-600' : 'text-amber-600')} />
-                              ) : (
-                                <CheckCircle2 className={'w-5 h-5 shrink-0 mt-0.5 ' + (isGood ? 'text-[#1F5F5B]' : 'text-[#2B4C7E]')} />
-                              )}
-                              <div>
-                                <div className="font-bold text-sm text-slate-800">{item.title}</div>
-                                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.detail}</p>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+            {/* Khu vực Chẩn đoán (3 cột desktop) + Khung Chat (2 cột desktop / toàn màn hình mobile) */}
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+              {/* Chẩn đoán & Khuyến nghị */}
+              {aiReport && (
+                <div className={(aiMobileView === 'report' ? 'block ' : 'hidden lg:block ') + 'lg:col-span-3 bg-white p-4 sm:p-5 rounded-2xl border border-black/[0.08] shadow-2xs space-y-4'}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold text-sm sm:text-base text-[#141413] flex items-center gap-2">
+                      <Bot className="w-4 h-4 text-[#141413]" /> Chẩn đoán & Khuyến nghị
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => fetchAiAnalysis(selectedMonth)}
+                      className="text-xs text-[#1F5F5B] font-semibold hover:underline cursor-pointer"
+                    >
+                      Làm mới
+                    </button>
                   </div>
 
-                  <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col h-[70dvh] max-h-[520px] min-h-[380px] lg:h-[460px] overflow-hidden">
-                    <div className="px-4 py-3 bg-[#f7f7f5] border-b border-black/[0.08] shrink-0">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-[#141413] text-white flex items-center justify-center">
-                            <Bot className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-xs text-slate-800">Trợ lý Tài chính HTR</h3>
-                            <span className="text-[10px] text-emerald-600 font-medium flex items-center gap-1">
-                              <span className={'w-1.5 h-1.5 rounded-full ' + (aiEngineInfo.provider === 'fallback' ? 'bg-amber-500' : 'bg-emerald-500')}></span>
-                              {aiEngineInfo.provider === 'groq'
-                                ? `Groq AI (${aiEngineInfo.model || 'Llama 3.3'})`
-                                : aiEngineInfo.provider === 'fallback'
-                                ? 'Phân tích nội bộ (Kiểm tra GROQ_API_KEY)'
-                                : 'Groq AI • Trực tuyến'}
-                            </span>
+                  <div className="space-y-2.5">
+                    {(aiReport.insights || []).map((item: any, idx: number) => {
+                      const isDanger = item.level === 'DANGER';
+                      const isWarn = item.level === 'WARNING';
+                      const isGood = item.level === 'GOOD';
+                      return (
+                        <div
+                          key={idx}
+                          className={
+                            'p-3.5 rounded-xl border ' +
+                            (isDanger
+                              ? 'bg-rose-50/70 border-rose-200'
+                              : isWarn
+                              ? 'bg-amber-50/70 border-amber-200'
+                              : isGood
+                              ? 'bg-emerald-50/60 border-emerald-200/80'
+                              : 'bg-[#f7f7f5] border-black/[0.06]')
+                          }
+                        >
+                          <div className="flex items-start gap-2.5">
+                            {isDanger || isWarn ? (
+                              <ShieldAlert className={'w-4 h-4 shrink-0 mt-0.5 ' + (isDanger ? 'text-[#B9382C]' : 'text-[#C4922B]')} />
+                            ) : (
+                              <CheckCircle2 className={'w-4 h-4 shrink-0 mt-0.5 ' + (isGood ? 'text-[#1F5F5B]' : 'text-[#2B4C7E]')} />
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-semibold text-xs sm:text-sm text-[#141413]">{item.title}</div>
+                              <p className="text-xs text-[#575753] mt-1 leading-relaxed">{item.detail}</p>
+                            </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setAiMessages([{ role: 'ai', text: 'Xin chào HTR! Bạn muốn mình phân tích khoản chi, ví tiền hay mục tiêu tiết kiệm nào?' }])}
-                          className="text-[11px] text-[#575753] hover:text-[#141413] px-2 py-1 rounded-lg hover:bg-white transition cursor-pointer"
-                        >
-                          Làm mới
-                        </button>
-                      </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-                      <div className="flex flex-wrap gap-1">
-                        {['Mục nào chi quá tay?', 'Tiết kiệm ổn không?', 'Gợi ý cắt giảm chi?'].map((q) => (
-                          <button
-                            key={q}
-                            type="button"
-                            disabled={aiThinking}
-                            onClick={() => handleAskAi(q)}
-                            className="text-[11px] px-2.5 py-0.5 rounded-md bg-white border border-black/[0.08] hover:bg-[#f0efea] text-[#141413] font-medium cursor-pointer transition disabled:opacity-50"
-                          >
-                            {q}
-                          </button>
-                        ))}
+              {/* Khung Chat Trợ lý AI — tối ưu chiều cao toàn màn hình cho Mobile PWA */}
+              <div className={(aiMobileView === 'chat' ? 'flex ' : 'hidden lg:flex ') + (aiReport ? 'lg:col-span-2 ' : 'lg:col-span-5 ') + 'bg-white rounded-2xl border border-black/[0.08] shadow-2xs flex-col h-[calc(100dvh-14.5rem)] min-h-[400px] lg:h-[480px] overflow-hidden'}>
+                <div className="px-4 py-3 bg-[#f7f7f5] border-b border-black/[0.06] shrink-0 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#141413] text-white flex items-center justify-center shrink-0">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-xs sm:text-sm text-[#141413] truncate">Trợ lý Tài chính</h3>
+                        <span className="text-[11px] text-[#1F5F5B] font-medium flex items-center gap-1.5">
+                          <span className={'w-1.5 h-1.5 rounded-full ' + (aiEngineInfo.provider === 'fallback' ? 'bg-[#C4922B]' : 'bg-[#1F5F5B]')}></span>
+                          <span className="truncate">
+                            {aiEngineInfo.provider === 'groq'
+                              ? `Groq AI (${aiEngineInfo.model || 'Llama 3.3'})`
+                              : aiEngineInfo.provider === 'fallback'
+                              ? 'Phân tích nội bộ'
+                              : 'Trực tuyến • Chỉ hỗ trợ tài chính'}
+                          </span>
+                        </span>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setAiMessages([{ role: 'ai', text: 'Xin chào! Bạn muốn mình phân tích khoản chi, ví tiền hay hạn mức nào?' }])}
+                      className="text-xs text-[#575753] hover:text-[#141413] px-2.5 py-1 rounded-lg hover:bg-white border border-transparent hover:border-black/[0.08] transition cursor-pointer shrink-0"
+                    >
+                      Mới
+                    </button>
+                  </div>
 
-                    <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50/50">
-                      {aiMessages.map((m: any, i: number) => (
-                        <div
-                          key={i}
-                          style={{
-                            display: 'flex',
-                            justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start',
-                            alignItems: 'flex-end',
-                            gap: '8px',
-                          }}
-                        >
-                          {m.role === 'ai' && (
-                            <div className="w-6 h-6 rounded-full bg-[#f0efea] text-[#141413] flex items-center justify-center shrink-0">
-                              <Bot className="w-3.5 h-3.5" />
-                            </div>
-                          )}
-                          <div
-                            style={{
-                              width: 'fit-content',
-                              maxWidth: '78%',
-                              wordBreak: 'break-word',
-                            }}
-                            className={
-                              'px-3.5 py-2 rounded-2xl text-xs leading-relaxed whitespace-pre-line shadow-2xs ' +
-                              (m.role === 'user'
-                                ? 'bg-[#141413] text-white rounded-br-sm'
-                                : 'bg-white border border-slate-200/80 text-slate-700 rounded-bl-sm')
-                            }
-                          >
-                            {m.role === 'ai' ? renderFormattedMessage(m.text) : m.text}
-                          </div>
-                        </div>
-                      ))}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {['Mục nào chi quá tay?', 'Tiết kiệm ổn không?', 'Gợi ý cắt giảm chi?'].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={aiThinking}
+                        onClick={() => handleAskAi(q)}
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-white border border-black/[0.08] hover:bg-[#f0efea] text-[#141413] font-medium whitespace-nowrap cursor-pointer transition disabled:opacity-50 shrink-0"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                      {aiThinking && (
-                        <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'flex-end', gap: '8px' }}>
-                          <div className="w-6 h-6 rounded-full bg-[#f0efea] text-[#141413] flex items-center justify-center shrink-0">
-                            <Bot className="w-3.5 h-3.5" />
-                          </div>
-                          <div
-                            style={{ width: 'fit-content' }}
-                            className="bg-white border border-black/[0.08] text-[#141413] px-3.5 py-2 rounded-2xl rounded-bl-sm inline-flex items-center gap-2 text-xs shadow-2xs"
-                          >
-                            <span className="font-medium">Đang phân tích</span>
-                            <span className="flex items-center gap-1 pt-0.5">
-                              <span className="w-1.5 h-1.5 bg-[#141413] rounded-full animate-bounce [animation-delay:-0.3s]"></span>
-                              <span className="w-1.5 h-1.5 bg-[#141413] rounded-full animate-bounce [animation-delay:-0.15s]"></span>
-                              <span className="w-1.5 h-1.5 bg-[#141413] rounded-full animate-bounce"></span>
-                            </span>
-                          </div>
+                <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#f7f7f5]/50">
+                  {aiMessages.map((m: any, i: number) => (
+                    <div
+                      key={i}
+                      className={'flex items-end gap-2 ' + (m.role === 'user' ? 'justify-end' : 'justify-start')}
+                    >
+                      {m.role === 'ai' && (
+                        <div className="w-6 h-6 rounded-full bg-[#f0efea] text-[#141413] flex items-center justify-center shrink-0">
+                          <Bot className="w-3.5 h-3.5" />
                         </div>
                       )}
-                      <div ref={chatEndRef} />
-                    </div>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleAskAi();
-                      }}
-                      className="p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
-                    >
-                      <input
-                        type="text"
-                        value={aiQuestion}
-                        onChange={(e) => setAiQuestion(e.target.value)}
-                        disabled={aiThinking}
-                        placeholder={aiThinking ? "AI đang phân tích..." : "Nhập câu hỏi của bạn..."}
-                        className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:bg-white focus:border-indigo-500 transition disabled:opacity-60"
-                      />
-                      <button
-                        type="submit"
-                        disabled={aiThinking || !aiQuestion.trim()}
-                        className="p-2 bg-[#141413] hover:bg-[#2a2a28] disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-lg cursor-pointer transition"
-                        title="Gửi câu hỏi"
+                      <div
+                        className={
+                          'max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs sm:text-[13px] leading-relaxed whitespace-pre-line break-words shadow-2xs ' +
+                          (m.role === 'user'
+                            ? 'bg-[#141413] text-white rounded-br-sm'
+                            : 'bg-white border border-black/[0.08] text-[#141413] rounded-bl-sm')
+                        }
                       >
-                        <Send className="w-4 h-4" />
-                      </button>
-                    </form>
-                  </div>
+                        {m.role === 'ai' ? renderFormattedMessage(m.text) : m.text}
+                      </div>
+                    </div>
+                  ))}
+
+                  {aiThinking && (
+                    <div className="flex items-end gap-2 justify-start">
+                      <div className="w-6 h-6 rounded-full bg-[#f0efea] text-[#141413] flex items-center justify-center shrink-0">
+                        <Bot className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="bg-white border border-black/[0.08] text-[#141413] px-3.5 py-2.5 rounded-2xl rounded-bl-sm inline-flex items-center gap-2 text-xs shadow-2xs">
+                        <span className="font-medium">Đang phân tích</span>
+                        <span className="flex items-center gap-1 pt-0.5">
+                          <span className="w-1.5 h-1.5 bg-[#141413] rounded-full animate-bounce [animation-delay:-0.3s]"></span>
+                          <span className="w-1.5 h-1.5 bg-[#141413] rounded-full animate-bounce [animation-delay:-0.15s]"></span>
+                          <span className="w-1.5 h-1.5 bg-[#141413] rounded-full animate-bounce"></span>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  <div ref={chatEndRef} />
                 </div>
-              </>
-            ) : (
-              <div className="bg-white p-12 rounded-2xl border border-slate-100 text-center space-y-3">
-                <p className="text-slate-600 text-sm">Chưa tải được dữ liệu phân tích từ máy chủ.</p>
-                <button
-                  type="button"
-                  onClick={() => fetchAiAnalysis(selectedMonth)}
-                  className="px-4 py-2 bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold rounded-lg cursor-pointer"
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleAskAi();
+                  }}
+                  className="p-2.5 bg-white border-t border-black/[0.06] flex items-center gap-2 shrink-0"
                 >
-                  Tải lại dữ liệu AI
-                </button>
+                  <input
+                    type="text"
+                    value={aiQuestion}
+                    onChange={(e) => setAiQuestion(e.target.value)}
+                    disabled={aiThinking}
+                    placeholder={aiThinking ? 'AI đang phân tích...' : 'Hỏi về thu chi, ngân sách...'}
+                    className="flex-1 px-3.5 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-xl text-sm text-[#141413] placeholder:text-[#8a8a84] focus:outline-none transition disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={aiThinking || !aiQuestion.trim()}
+                    className="fab-spring p-2.5 bg-[#141413] hover:bg-[#2a2a28] disabled:bg-[#f0efea] disabled:text-[#8a8a84] text-white rounded-xl cursor-pointer transition shrink-0"
+                    title="Gửi câu hỏi"
+                    aria-label="Gửi câu hỏi"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
               </div>
-            )}
+            </div>
           </div>
         )}
         {activeTab === 'admin' && <AdminPanel />}
