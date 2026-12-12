@@ -1165,6 +1165,10 @@ export default function App() {
     };
   }, [wallets, goals, monthFilteredTx, transactions, selectedMonth, categories]);
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [activeTab]);
+
   if (!user) return <AuthPage onLoginSuccess={(u) => setUser(u)} />;
 
   const filteredCategories = categories.filter((c) => c.type === txType);
@@ -1336,23 +1340,24 @@ export default function App() {
         </div>
       </aside>
 
-            <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1380px] mx-auto w-full">
-        {/* Thanh trên cố định cho điện thoại */}
+            <main className="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 max-w-[1380px] mx-auto w-full">
+        {/* Thanh trên cố định cho điện thoại / PWA */}
         <div className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 mb-5 px-4 py-3 apple-glass border-b border-black/[0.06] flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200 shrink-0 cursor-pointer"
-              title="Mở danh mục"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
             <div className="w-8 h-8 rounded-lg bg-[#141413] text-white flex items-center justify-center font-bold text-sm shrink-0">
               F
             </div>
             <span className="font-bold text-[#141413] text-base truncate">HTR FinMind</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowProfileModal(true)}
+            className="w-8 h-8 rounded-full bg-[#f0efea] hover:bg-[#e5e4de] text-[#141413] flex items-center justify-center text-xs font-bold shrink-0 cursor-pointer"
+            title="Hồ sơ & Ngân sách tổng"
+            aria-label="Hồ sơ & Ngân sách tổng"
+          >
+            {user.fullName?.charAt(0).toUpperCase() || <UserIcon className="w-4 h-4" />}
+          </button>
         </div>
         <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
           <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
@@ -2941,7 +2946,7 @@ export default function App() {
       />
 
       {activeTab !== 'ai' && !mobileMenuOpen && !showWalletModal && !showTxModal && !showCatModal && !showGoalModal && !showRecModal && !contribGoal && !showChangePassModal && !showImportModal && !showProfileModal && (
-      <div style={{ zIndex: 9999 }} className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 flex flex-col items-end">
+      <div style={{ zIndex: 9999 }} className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 flex flex-col items-end">
         {miniChatOpen && (
           <div className="mb-3 w-[calc(100vw-32px)] sm:w-[370px] h-[min(440px,calc(100dvh-110px))] bg-white apple-chat-enter rounded-xl border border-black/[0.1] shadow-xl flex flex-col overflow-hidden">
             <div className="px-4 py-3 bg-[#141413] text-white flex items-center justify-between shrink-0">
@@ -3090,6 +3095,62 @@ export default function App() {
         </button>
       </div>
       )}
+
+      {/* Thanh điều hướng dưới cùng cho Mobile / PWA Android */}
+      <nav
+        aria-label="Điều hướng di động"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-black/[0.09] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-16 items-center max-w-xl mx-auto px-1">
+          <button
+            type="button"
+            onClick={() => { setMobileMenuOpen(false); setActiveTab('dashboard'); }}
+            className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (activeTab === 'dashboard' && !mobileMenuOpen ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
+          >
+            <LayoutDashboard className="w-5 h-5" />
+            <span className="text-[10px] leading-tight">Tổng quan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setMobileMenuOpen(false); setActiveTab('transactions'); }}
+            className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (activeTab === 'transactions' && !mobileMenuOpen ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
+          >
+            <ArrowLeftRight className="w-5 h-5" />
+            <span className="text-[10px] leading-tight">Giao dịch</span>
+          </button>
+
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => { setMobileMenuOpen(false); openCreateTx(); }}
+              aria-label="Ghi giao dịch mới"
+              title="Ghi giao dịch mới"
+              className="w-12 h-12 -mt-5 rounded-full bg-[#141413] hover:bg-[#2a2a28] active:scale-95 text-white shadow-md ring-4 ring-[#F7F7F5] flex items-center justify-center transition cursor-pointer"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => { setMobileMenuOpen(false); setActiveTab('wallets'); }}
+            className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (activeTab === 'wallets' && !mobileMenuOpen ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
+          >
+            <WalletIcon className="w-5 h-5" />
+            <span className="text-[10px] leading-tight">Ví tiền</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (mobileMenuOpen || ['categories', 'goals', 'recurring', 'ai', 'admin'].includes(activeTab) ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
+          >
+            <Menu className="w-5 h-5" />
+            <span className="text-[10px] leading-tight">Thêm</span>
+          </button>
+        </div>
+      </nav>
 
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
       <ConfirmModal state={confirmState} onClose={() => setConfirmState(null)} />
