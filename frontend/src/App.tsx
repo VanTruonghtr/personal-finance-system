@@ -1342,12 +1342,17 @@ export default function App() {
           </div>
           <button
             type="button"
-            onClick={() => setShowProfileModal(true)}
-            className="w-8 h-8 rounded-full bg-[#f0efea] hover:bg-[#e5e4de] text-[#141413] flex items-center justify-center text-xs font-bold shrink-0 cursor-pointer"
-            title="Hồ sơ & Ngân sách tổng"
-            aria-label="Hồ sơ & Ngân sách tổng"
+            onClick={() => setShowNotifDropdown((v) => !v)}
+            title="Nhắc nhở giao dịch định kỳ sắp đến hạn"
+            aria-label="Thông báo lịch định kỳ"
+            className="relative p-2 bg-white hover:bg-[#f0efea] border border-black/[0.09] rounded-lg text-[#141413] transition cursor-pointer shrink-0"
           >
-            {user.fullName?.charAt(0).toUpperCase() || <UserIcon className="w-4 h-4" />}
+            <Bell className="w-4 h-4" />
+            {dueRecurrings.length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B9382C] text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
+                {dueRecurrings.length}
+              </span>
+            )}
           </button>
         </div>
         <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
@@ -1368,18 +1373,18 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="hidden lg:flex items-center gap-2">
             {activeTab !== 'dashboard' && (
             <div
               onClick={() => setActiveTab('wallets')}
               title="Nhấp để xem chi tiết Quản lý Ví tiền"
-              className="flex items-center gap-2.5 bg-white hover:bg-[#fafaf8] border border-black/[0.09] px-3.5 py-2 rounded-lg transition cursor-pointer select-none flex-1 sm:flex-none min-w-0">
+              className="flex items-center gap-2.5 bg-white hover:bg-[#fafaf8] border border-black/[0.09] px-3.5 py-2 rounded-lg transition cursor-pointer select-none min-w-0">
                 <div className="w-7 h-7 rounded-md bg-[#f0efea] text-[#141413] flex items-center justify-center shrink-0">
                 <WalletIcon className="w-4 h-4" />
               </div>
               <div>
                 <div className="text-[11px] font-medium text-[#575753] leading-none mb-0.5 truncate">Tổng số dư</div>
-                <div className="text-sm font-bold text-[#141413] leading-none truncate">
+                <div className="text-sm font-bold text-[#141413] leading-none truncate tabular-nums">
                   {hideBalance ? '•••••••• ₫' : formatVND(stats.totalBalance)}
                 </div>
               </div>
@@ -1389,7 +1394,7 @@ export default function App() {
                   e.stopPropagation();
                   setHideBalance(!hideBalance);
                 }}
-                className="ml-auto sm:ml-1 p-1 text-[#575753] hover:text-[#141413] hover:bg-black/[0.05] rounded-lg transition cursor-pointer shrink-0"
+                className="ml-1 p-1 text-[#575753] hover:text-[#141413] hover:bg-black/[0.05] rounded-lg transition cursor-pointer shrink-0"
                 title={hideBalance ? 'Hiện số dư' : 'Ẩn số dư'}>
                 {hideBalance ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
@@ -1401,59 +1406,58 @@ export default function App() {
                 type="button"
                 onClick={() => setShowNotifDropdown(!showNotifDropdown)}
                 title="Nhắc nhở giao dịch định kỳ sắp đến hạn"
-                className="relative p-2.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-slate-600 transition cursor-pointer">
+                className="relative p-2.5 bg-white hover:bg-[#f0efea] border border-black/[0.09] rounded-lg text-[#575753] hover:text-[#141413] transition cursor-pointer">
                 <Bell className="w-4 h-4" />
                 {dueRecurrings.length > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B9382C] text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
                     {dueRecurrings.length}
                   </span>
                 )}
               </button>
+            </div>
+            </div>
 
-              {showNotifDropdown && (
-                <div className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full mt-2 sm:w-80 apple-glass-strong apple-popover-enter rounded-2xl shadow-2xl border border-black/[0.08] z-50 overflow-hidden">
-                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#141413]">Nhắc lịch định kỳ ({dueRecurrings.length})</span>
-                    <button type="button" onClick={() => setShowNotifDropdown(false)} className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer">Đóng</button>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                    {dueRecurrings.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-slate-500">Không có khoản định kỳ nào đến hạn trong 3 ngày tới.</div>
-                    ) : (
-                      dueRecurrings.map((item: any) => (
-                        <div key={item.id} className="p-3.5 hover:bg-slate-50/80 transition flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-slate-800 truncate">{item.title || item.description || item.name || 'Khoản định kỳ'}</div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              Hạn: <span className="font-medium text-amber-600">{item.nextDueDate || item.nextExecutionDate || item.nextDate || item.startDate}</span> ·{' '}
-                              <span className={item.type === 'INCOME' ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}>
-                                {formatVND(item.amount || 0)}
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickExecuteRecurring(item)}
-                            className="shrink-0 px-2.5 py-1.5 bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
-                            Ghi nhận
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
+            {showNotifDropdown && (
+              <div className="fixed left-3 right-3 top-16 lg:left-auto lg:right-8 lg:top-20 lg:w-80 bg-white apple-popover-enter rounded-2xl shadow-2xl border border-black/[0.09] z-50 overflow-hidden">
+                <div className="px-4 py-3 bg-[#f7f7f5] border-b border-black/[0.06] flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#141413]">Nhắc lịch định kỳ ({dueRecurrings.length})</span>
+                  <button type="button" onClick={() => setShowNotifDropdown(false)} className="text-xs text-[#575753] hover:text-[#141413] cursor-pointer">Đóng</button>
                 </div>
-              )}
-            </div>
-
-            </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-black/[0.06]">
+                  {dueRecurrings.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-[#8a8a84]">Không có khoản định kỳ nào đến hạn trong 3 ngày tới.</div>
+                  ) : (
+                    dueRecurrings.map((item: any) => (
+                      <div key={item.id} className="p-3.5 hover:bg-[#f7f7f5] transition flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[#141413] truncate">{item.title || item.description || item.name || 'Khoản định kỳ'}</div>
+                          <div className="text-xs text-[#575753] mt-0.5 tabular-nums">
+                            Hạn: <span className="font-medium text-[#C4922B]">{item.nextDueDate || item.nextExecutionDate || item.nextDate || item.startDate}</span> ·{' '}
+                            <span className={item.type === 'INCOME' ? 'text-[#1F5F5B] font-semibold' : 'text-[#C25432] font-semibold'}>
+                              {formatVND(item.amount || 0)}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickExecuteRecurring(item)}
+                          className="shrink-0 px-2.5 py-1.5 bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                          Ghi nhận
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
 
             {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'categories' || activeTab === 'ai') && (
               <div className="flex items-center gap-2 bg-white border border-black/[0.09] px-3 py-2.5 sm:py-2 rounded-lg text-sm w-full sm:w-auto">
-                <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                <Calendar className="w-4 h-4 text-[#8a8a84] shrink-0" />
                 <select
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="bg-transparent focus:outline-none text-slate-700 font-medium cursor-pointer w-full sm:w-auto min-w-0">
+                  className="bg-transparent focus:outline-none text-[#141413] font-medium cursor-pointer w-full sm:w-auto min-w-0">
                   <option value="ALL">Tất cả thời gian</option>
                   {availableMonths.map((m) => (
                     <option key={m} value={m}>
@@ -1476,16 +1480,25 @@ export default function App() {
               <button onClick={openCreateRec} className="px-4 py-2.5 bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto whitespace-nowrap">
                 <Plus className="w-4 h-4" /> Thêm Khoản Định kỳ
               </button>
-            ) : (
+            ) : activeTab === 'wallets' ? (
               <>
-                <button onClick={openCreateWallet} className="px-4 py-2.5 bg-white border border-black/[0.1] hover:bg-[#f0efea] text-[#141413] rounded-lg text-sm font-medium flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer flex-1 sm:flex-none whitespace-nowrap">
+                <button onClick={openCreateWallet} className="px-4 py-2.5 bg-[#141413] lg:bg-white lg:border lg:border-black/[0.1] lg:hover:bg-[#f0efea] text-white lg:text-[#141413] rounded-lg text-sm font-medium flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer w-full lg:w-auto whitespace-nowrap">
                   <Plus className="w-4 h-4" /> Thêm Ví
                 </button>
-                <button onClick={openCreateTx} className="px-4 py-2.5 bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg text-sm font-medium flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer flex-1 sm:flex-none whitespace-nowrap">
+                <button onClick={openCreateTx} className="hidden lg:flex px-4 py-2.5 bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg text-sm font-medium items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap">
                   <Plus className="w-4 h-4" /> Ghi Giao dịch
                 </button>
               </>
-            )}
+            ) : (activeTab === 'dashboard' || activeTab === 'transactions') ? (
+              <>
+                <button onClick={openCreateWallet} className="hidden lg:flex px-4 py-2.5 bg-white border border-black/[0.1] hover:bg-[#f0efea] text-[#141413] rounded-lg text-sm font-medium items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap">
+                  <Plus className="w-4 h-4" /> Thêm Ví
+                </button>
+                <button onClick={openCreateTx} className="hidden lg:flex px-4 py-2.5 bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg text-sm font-medium items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap">
+                  <Plus className="w-4 h-4" /> Ghi Giao dịch
+                </button>
+              </>
+            ) : null}
           </div>
         </header>
 
@@ -2937,7 +2950,7 @@ export default function App() {
       />
 
       {activeTab !== 'ai' && !mobileMenuOpen && !showWalletModal && !showTxModal && !showCatModal && !showGoalModal && !showRecModal && !contribGoal && !showChangePassModal && !showImportModal && !showProfileModal && (
-      <div style={{ zIndex: 9999 }} className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 flex flex-col items-end">
+      <div style={{ zIndex: 9999 }} className="hidden lg:flex fixed bottom-6 right-6 flex-col items-end">
         {miniChatOpen && (
           <div className="mb-3 w-[calc(100vw-32px)] sm:w-[370px] h-[min(440px,calc(100dvh-110px))] bg-white apple-chat-enter rounded-xl border border-black/[0.1] shadow-xl flex flex-col overflow-hidden">
             <div className="px-4 py-3 bg-[#141413] text-white flex items-center justify-between shrink-0">
