@@ -15,7 +15,7 @@ import {
   LayoutDashboard, Wallet as WalletIcon, ArrowLeftRight, LogOut,
   Plus, TrendingUp, TrendingDown, Trash2, Search, CreditCard, Banknote, Smartphone,
   Pencil, Download, Calendar, ArrowUpDown, Tags, AlertTriangle, Target, PiggyBank, Repeat, Play, Eye, EyeOff, Send, Bot, CheckCircle2, ShieldAlert,
-  Bell, Menu, X, PanelLeftClose, PanelLeftOpen, KeyRound, Upload, Shield, User as UserIcon
+  Bell, Menu, X, PanelLeftClose, PanelLeftOpen, KeyRound, Upload, Shield, User as UserIcon, SlidersHorizontal
 } from 'lucide-react';
 import {
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell
@@ -401,6 +401,11 @@ export default function App() {
   const [txPage, setTxPage] = useState<number>(1);
   const TX_PAGE_SIZE = 20;
   const [catTypeFilter, setCatTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
+  const [showMobileTxFilters, setShowMobileTxFilters] = useState<boolean>(false);
+  const [tabAnimClass, setTabAnimClass] = useState<'apple-tab-enter' | 'tab-slide-left' | 'tab-slide-right'>('apple-tab-enter');
+  const [sheetDragY, setSheetDragY] = useState<number>(0);
+  const sheetTouchStartYRef = useRef<number | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; ignored: boolean } | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1331,7 +1336,35 @@ export default function App() {
         </div>
       </aside>
 
-            <main className="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 max-w-[1380px] mx-auto w-full">
+            <main
+              onTouchStart={(e) => {
+                if (window.innerWidth >= 1024 || mobileMenuOpen) return;
+                const t = e.touches[0];
+                const el = e.target as HTMLElement | null;
+                const ignored = Boolean(el?.closest('.overflow-x-auto, input, select, textarea, button, a'));
+                swipeStartRef.current = { x: t.clientX, y: t.clientY, ignored };
+              }}
+              onTouchEnd={(e) => {
+                const start = swipeStartRef.current;
+                swipeStartRef.current = null;
+                if (!start || start.ignored || window.innerWidth >= 1024 || mobileMenuOpen) return;
+                const t = e.changedTouches[0];
+                const dx = t.clientX - start.x;
+                const dy = t.clientY - start.y;
+                if (Math.abs(dx) < 72 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+                const mainTabs: TabType[] = ['dashboard', 'transactions', 'wallets'];
+                const idx = mainTabs.indexOf(activeTab);
+                if (idx === -1) return;
+                if (dx < 0 && idx < mainTabs.length - 1) {
+                  setTabAnimClass('tab-slide-left');
+                  setActiveTab(mainTabs[idx + 1]);
+                } else if (dx > 0 && idx > 0) {
+                  setTabAnimClass('tab-slide-right');
+                  setActiveTab(mainTabs[idx - 1]);
+                }
+              }}
+              className="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 max-w-[1380px] mx-auto w-full"
+            >
         {/* Thanh trên cố định cho điện thoại / PWA */}
         <div className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 mb-4 px-4 py-3 apple-glass border-b border-black/[0.06] flex items-center justify-between gap-3">
           <h1 className="text-base font-bold tracking-tight text-[#141413] truncate">
@@ -1344,22 +1377,42 @@ export default function App() {
             {activeTab === 'ai' && 'Trợ lý AI'}
             {activeTab === 'admin' && 'Quản trị hệ thống'}
           </h1>
-          <button
-            type="button"
-            onClick={() => setShowNotifDropdown((v) => !v)}
-            title="Nhắc nhở giao dịch định kỳ sắp đến hạn"
-            aria-label="Thông báo lịch định kỳ"
-            className="relative p-2 bg-white hover:bg-[#f0efea] border border-black/[0.09] rounded-lg text-[#141413] transition cursor-pointer shrink-0"
-          >
-            <Bell className="w-4 h-4" />
-            {dueRecurrings.length > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B9382C] text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
-                {dueRecurrings.length}
-              </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'categories' || activeTab === 'ai') && (
+              <div className="flex items-center gap-1 bg-[#f0efea] px-2.5 py-1.5 rounded-lg border border-black/[0.06]">
+                <Calendar className="w-3.5 h-3.5 text-[#575753] shrink-0" />
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  aria-label="Chọn tháng xem dữ liệu"
+                  className="bg-transparent text-xs font-semibold text-[#141413] focus:outline-none cursor-pointer"
+                >
+                  <option value="ALL">Tất cả</option>
+                  {availableMonths.map((m) => (
+                    <option key={m} value={m}>
+                      {m.split('-')[1]}/{m.split('-')[0]}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowNotifDropdown((v) => !v)}
+              title="Nhắc nhở giao dịch định kỳ sắp đến hạn"
+              aria-label="Thông báo lịch định kỳ"
+              className="relative p-2 bg-white hover:bg-[#f0efea] border border-black/[0.09] rounded-lg text-[#141413] transition cursor-pointer shrink-0"
+            >
+              <Bell className="w-4 h-4" />
+              {dueRecurrings.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B9382C] text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
+                  {dueRecurrings.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
-        <header className={(activeTab === 'admin' ? 'hidden lg:flex ' : 'flex ') + 'flex-wrap items-center justify-between gap-3 sm:gap-4 mb-4 lg:mb-8'}>
+        <header className={((activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'ai' || activeTab === 'admin') ? 'hidden lg:flex ' : 'flex ') + 'flex-wrap items-center justify-between gap-3 sm:gap-4 mb-4 lg:mb-8'}>
           <div className="hidden lg:flex items-center gap-3 min-w-0">
             <div className="min-w-0">
             <h1 className="text-xl sm:text-[26px] font-bold tracking-[-0.025em] text-[#141413] leading-tight sm:truncate">
@@ -1456,7 +1509,7 @@ export default function App() {
             )}
 
             {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'categories' || activeTab === 'ai') && (
-              <div className="flex items-center gap-2 bg-white border border-black/[0.09] px-3 py-2.5 sm:py-2 rounded-lg text-sm w-full sm:w-auto">
+              <div className="hidden lg:flex items-center gap-2 bg-white border border-black/[0.09] px-3 py-2 rounded-lg text-sm">
                 <Calendar className="w-4 h-4 text-[#8a8a84] shrink-0" />
                 <select
                   value={selectedMonth}
@@ -1507,10 +1560,10 @@ export default function App() {
         </header>
 
         {activeTab === 'dashboard' && (
-          <div key="tab-dashboard" className="space-y-5 apple-tab-enter">
+          <div key="tab-dashboard" className={'space-y-5 ' + tabAnimClass}>
             {/* Tier 1: KPI Summary Strip */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-5 apple-stagger">
-              <div className="lg:col-span-2 apple-titanium-card p-6 text-white flex flex-col justify-between min-h-[160px]">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 apple-stagger">
+              <div className="col-span-2 lg:col-span-2 apple-titanium-card p-5 sm:p-6 text-white flex flex-col justify-between min-h-[152px]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -1547,29 +1600,29 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-black/[0.08] shadow-sm flex flex-col justify-between">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-medium text-[#575753]">Tổng Thu nhập</span>
-                  <div className="w-8 h-8 rounded-lg bg-[#f0efea] text-[#0f766e] flex items-center justify-center">
-                    <TrendingUp className="w-4 h-4" />
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-black/[0.08] shadow-sm flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                  <span className="text-xs font-medium text-[#575753] truncate">Tổng Thu nhập</span>
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#f0efea] text-[#1F5F5B] flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                 </div>
                 <div>
-                  <div className="text-2xl font-bold tracking-tight text-[#0f766e] tabular-nums">+{formatVND(stats.totalIncome)}</div>
-                  <div className="text-xs text-[#8a8a84] mt-1.5">{selectedMonth === 'ALL' ? 'Tất cả thời gian' : `Trong tháng ${formatMonthVN(selectedMonth)}`}</div>
+                  <div className="text-lg sm:text-2xl font-bold tracking-tight text-[#1F5F5B] tabular-nums truncate">+{formatVND(stats.totalIncome)}</div>
+                  <div className="text-[11px] sm:text-xs text-[#8a8a84] mt-1 truncate">{selectedMonth === 'ALL' ? 'Tất cả thời gian' : `Tháng ${formatMonthVN(selectedMonth)}`}</div>
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-black/[0.08] shadow-sm flex flex-col justify-between">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-medium text-[#575753]">Tổng Chi tiêu</span>
-                  <div className="w-8 h-8 rounded-lg bg-[#f0efea] text-[#b91c1c] flex items-center justify-center">
-                    <TrendingDown className="w-4 h-4" />
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-black/[0.08] shadow-sm flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                  <span className="text-xs font-medium text-[#575753] truncate">Tổng Chi tiêu</span>
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#f0efea] text-[#C25432] flex items-center justify-center shrink-0">
+                    <TrendingDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                 </div>
                 <div>
-                  <div className="text-2xl font-bold tracking-tight text-[#b91c1c] tabular-nums">-{formatVND(stats.totalExpense)}</div>
-                  <div className="text-xs text-[#8a8a84] mt-1.5">{selectedMonth === 'ALL' ? 'Tất cả thời gian' : `Trong tháng ${formatMonthVN(selectedMonth)}`}</div>
+                  <div className="text-lg sm:text-2xl font-bold tracking-tight text-[#C25432] tabular-nums truncate">-{formatVND(stats.totalExpense)}</div>
+                  <div className="text-[11px] sm:text-xs text-[#8a8a84] mt-1 truncate">{selectedMonth === 'ALL' ? 'Tất cả thời gian' : `Tháng ${formatMonthVN(selectedMonth)}`}</div>
                 </div>
               </div>
             </div>
@@ -1690,6 +1743,20 @@ export default function App() {
                   )}
                 </div>
 
+                {(() => {
+                  const focusBar = cashflowData.months.find((m) => m.key === selectedMonth) || cashflowData.months[cashflowData.months.length - 1];
+                  if (!focusBar) return null;
+                  return (
+                    <div className="mb-2 px-3 py-2 rounded-lg bg-[#f7f7f5] border border-black/[0.05] flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums">
+                      <span className="font-semibold text-[#141413]">Tháng {focusBar.fullLabel}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-[#1F5F5B] font-semibold">Thu: +{formatVND(focusBar.income)}</span>
+                        <span className="text-[#C25432] font-semibold">Chi: -{formatVND(focusBar.expense)}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="overflow-x-auto pb-1">
                   <div style={{ minWidth: cashflowData.months.length > 6 ? `${cashflowData.months.length * 52}px` : undefined }}>
                     <div
@@ -1718,14 +1785,14 @@ export default function App() {
                               <div className="text-[#F4A57C]">Chi: {formatVND(m.expense)}</div>
                             </div>
 
-                            <div className="w-full flex items-end justify-center gap-1 h-40">
+                            <div key={`${cashflowRange}-${m.key}`} className="w-full flex items-end justify-center gap-1 h-40">
                               <div
                                 style={{ height: `${Math.max(incPct, m.income > 0 ? 6 : 2)}%` }}
-                                className={(cashflowData.months.length > 9 ? 'w-2.5 sm:w-3.5 ' : 'w-3.5 sm:w-5 ') + 'bg-[#1F5F5B] hover:bg-[#174946] rounded-t-sm transition-colors duration-150'}
+                                className={(cashflowData.months.length > 9 ? 'w-2.5 sm:w-3.5 ' : 'w-3.5 sm:w-5 ') + 'bar-grow-y bg-[#1F5F5B] hover:bg-[#174946] rounded-t-sm transition-colors duration-150'}
                               />
                               <div
                                 style={{ height: `${Math.max(expPct, m.expense > 0 ? 6 : 2)}%` }}
-                                className={(cashflowData.months.length > 9 ? 'w-2.5 sm:w-3.5 ' : 'w-3.5 sm:w-5 ') + 'bg-[#D97742] hover:bg-[#C26533] rounded-t-sm transition-colors duration-150'}
+                                className={(cashflowData.months.length > 9 ? 'w-2.5 sm:w-3.5 ' : 'w-3.5 sm:w-5 ') + 'bar-grow-y bg-[#D97742] hover:bg-[#C26533] rounded-t-sm transition-colors duration-150'}
                               />
                             </div>
                           </div>
@@ -1904,7 +1971,7 @@ export default function App() {
         )}
 
         {activeTab === 'wallets' && (
-          <div key="tab-wallets" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 apple-tab-enter">
+          <div key="tab-wallets" className={'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 apple-stagger ' + tabAnimClass}>
             {wallets.length === 0 ? (
               <div className="col-span-full bg-white p-8 sm:p-12 rounded-2xl border border-dashed border-slate-300 text-center">
                 <p className="text-slate-500 mb-4">Bạn chưa có ví nào. Hãy tạo ví đầu tiên!</p>
@@ -1980,64 +2047,85 @@ export default function App() {
         )}
 
         {activeTab === 'transactions' && (
-          <div key="tab-transactions" className="space-y-4 apple-tab-enter">
-            <QuickParseBar
-              wallets={wallets}
-              categories={categories}
-              hasTransactions={transactions.length > 0}
-              onCreated={async () => { await fetchAllData(); await fetchAnalytics(selectedMonth); }}
-            />
-          <div className="bg-white rounded-2xl border border-black/[0.08] shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-black/[0.06] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0 w-full sm:w-auto">
-                <div className="relative w-full sm:flex-1 sm:max-w-xs">
-                  <Search className="w-4 h-4 text-[#8a8a84] absolute left-3 top-2.5" />
-                  <input type="text" placeholder="Tìm mô tả giao dịch..." value={filterKeyword} onChange={(e) => setFilterKeyword(e.target.value)} className="w-full pl-9 pr-4 py-2 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-lg text-sm transition focus:outline-none" />
-                </div>
-                <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
-                  <option value="">Tất cả loại</option>
-                  <option value="INCOME">Thu nhập</option>
-                  <option value="EXPENSE">Chi tiêu</option>
-                  <option value="TRANSFER">Chuyển ví</option>
-                </select>
-                <select value={filterWalletId} onChange={(e) => setFilterWalletId(Number(e.target.value))} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
-                  <option value={0}>Tất cả ví</option>
-                  {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                </select>
-                <select value={filterCategoryId} onChange={(e) => setFilterCategoryId(Number(e.target.value))} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
-                  <option value={0}>Tất cả danh mục</option>
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <div className="flex items-center gap-1.5 border border-black/[0.09] rounded-lg px-3 py-2 bg-white flex-1 sm:flex-none min-w-0">
-                  <ArrowUpDown className="w-4 h-4 text-[#8a8a84] shrink-0" />
-                  <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="text-sm bg-transparent focus:outline-none cursor-pointer font-medium text-[#141413] w-full min-w-0">
-                    <option value="DATE_DESC">Thời gian: Mới nhất trước</option>
-                    <option value="DATE_ASC">Thời gian: Cũ nhất trước</option>
-                    <option value="AMOUNT_DESC">Số tiền: Cao → Thấp</option>
-                    <option value="AMOUNT_ASC">Số tiền: Thấp → Cao</option>
-                    <option value="CAT_ASC">Danh mục: A → Z</option>
-                    <option value="CAT_DESC">Danh mục: Z → A</option>
-                  </select>
-                </div>
-                {(filterType || filterWalletId > 0 || filterCategoryId > 0 || filterKeyword) && (
-                  <button
-                    type="button"
-                    onClick={() => { setFilterType(''); setFilterWalletId(0); setFilterCategoryId(0); setFilterKeyword(''); }}
-                    className="px-3 py-2 rounded-lg text-xs font-semibold text-[#575753] hover:text-[#141413] hover:bg-[#f0efea] cursor-pointer"
-                  >
-                    Xóa lọc
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button onClick={() => setShowImportModal(true)} className="px-4 py-2 bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer flex-1 sm:flex-none whitespace-nowrap">
-                  <Upload className="w-4 h-4" /> Import CSV
-                </button>
-                <button onClick={handleExportCsv} className="px-4 py-2 bg-[#f0efea] hover:bg-[#e5e4de] text-[#141413] rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer flex-1 sm:flex-none whitespace-nowrap">
-                  <Download className="w-4 h-4" /> Xuất CSV
-                </button>
-              </div>
+          <div key="tab-transactions" className={'space-y-4 ' + tabAnimClass}>
+            <div className="hidden lg:block">
+              <QuickParseBar
+                wallets={wallets}
+                categories={categories}
+                hasTransactions={transactions.length > 0}
+                onCreated={async () => { await fetchAllData(); await fetchAnalytics(selectedMonth); }}
+              />
             </div>
+          <div className="bg-white rounded-2xl border border-black/[0.08] shadow-sm overflow-hidden">
+            {(() => {
+              const activeFilterCount = (filterType ? 1 : 0) + (filterWalletId > 0 ? 1 : 0) + (filterCategoryId > 0 ? 1 : 0);
+              return (
+                <div className="p-3.5 sm:p-4 border-b border-black/[0.06] space-y-2.5 md:space-y-0 md:flex md:flex-wrap md:items-center md:justify-between md:gap-3">
+                  <div className="flex items-center gap-2 w-full md:w-auto md:flex-1 md:max-w-xs">
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="w-4 h-4 text-[#8a8a84] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input type="text" placeholder="Tìm mô tả giao dịch..." value={filterKeyword} onChange={(e) => setFilterKeyword(e.target.value)} className="w-full pl-9 pr-3 py-2 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-lg text-sm transition focus:outline-none" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileTxFilters((v) => !v)}
+                      className={'md:hidden px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ' + (showMobileTxFilters || activeFilterCount > 0 ? 'bg-[#141413] text-white border-[#141413]' : 'bg-white text-[#141413] border-black/[0.09]')}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>Lọc</span>
+                      {activeFilterCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10px] leading-none">{activeFilterCount}</span>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className={(showMobileTxFilters ? 'flex ' : 'hidden md:flex ') + 'flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0 w-full md:w-auto'}>
+                    <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
+                      <option value="">Tất cả loại</option>
+                      <option value="INCOME">Thu nhập</option>
+                      <option value="EXPENSE">Chi tiêu</option>
+                      <option value="TRANSFER">Chuyển ví</option>
+                    </select>
+                    <select value={filterWalletId} onChange={(e) => setFilterWalletId(Number(e.target.value))} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
+                      <option value={0}>Tất cả ví</option>
+                      {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </select>
+                    <select value={filterCategoryId} onChange={(e) => setFilterCategoryId(Number(e.target.value))} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
+                      <option value={0}>Tất cả danh mục</option>
+                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <div className="flex items-center gap-1.5 border border-black/[0.09] rounded-lg px-3 py-2 bg-white flex-1 sm:flex-none min-w-0">
+                      <ArrowUpDown className="w-4 h-4 text-[#8a8a84] shrink-0" />
+                      <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="text-sm bg-transparent focus:outline-none cursor-pointer font-medium text-[#141413] w-full min-w-0">
+                        <option value="DATE_DESC">Thời gian: Mới nhất trước</option>
+                        <option value="DATE_ASC">Thời gian: Cũ nhất trước</option>
+                        <option value="AMOUNT_DESC">Số tiền: Cao → Thấp</option>
+                        <option value="AMOUNT_ASC">Số tiền: Thấp → Cao</option>
+                        <option value="CAT_ASC">Danh mục: A → Z</option>
+                        <option value="CAT_DESC">Danh mục: Z → A</option>
+                      </select>
+                    </div>
+                    {(filterType || filterWalletId > 0 || filterCategoryId > 0 || filterKeyword) && (
+                      <button
+                        type="button"
+                        onClick={() => { setFilterType(''); setFilterWalletId(0); setFilterCategoryId(0); setFilterKeyword(''); }}
+                        className="px-3 py-2 rounded-lg text-xs font-semibold text-[#575753] hover:text-[#141413] hover:bg-[#f0efea] cursor-pointer"
+                      >
+                        Xóa lọc
+                      </button>
+                    )}
+                    <div className="flex items-center gap-2 w-full sm:w-auto md:ml-auto">
+                      <button onClick={() => setShowImportModal(true)} className="px-3.5 py-2 bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap">
+                        <Upload className="w-4 h-4" /> Import CSV
+                      </button>
+                      <button onClick={handleExportCsv} className="px-3.5 py-2 bg-[#f0efea] hover:bg-[#e5e4de] text-[#141413] rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap">
+                        <Download className="w-4 h-4" /> Xuất CSV
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {filteredSummary.count > 0 && (
               <div className="px-4 py-2.5 bg-[#f7f7f5] border-b border-black/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
@@ -3107,12 +3195,28 @@ export default function App() {
       {/* Ngăn kéo Bottom Sheet khi bấm "Thêm" trên Mobile / PWA Android */}
       {mobileMenuOpen && (
         <div
-          onClick={() => setMobileMenuOpen(false)}
+          onClick={() => { setSheetDragY(0); setMobileMenuOpen(false); }}
           className="lg:hidden fixed inset-0 bg-black/40 z-50 flex items-end"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4"
+            onTouchStart={(e) => {
+              sheetTouchStartYRef.current = e.touches[0].clientY;
+            }}
+            onTouchMove={(e) => {
+              if (sheetTouchStartYRef.current === null) return;
+              const delta = e.touches[0].clientY - sheetTouchStartYRef.current;
+              if (delta > 0) setSheetDragY(Math.min(delta, 240));
+            }}
+            onTouchEnd={() => {
+              if (sheetDragY > 80) {
+                setMobileMenuOpen(false);
+              }
+              setSheetDragY(0);
+              sheetTouchStartYRef.current = null;
+            }}
+            style={sheetDragY > 0 ? { transform: `translateY(${sheetDragY}px)`, transition: 'none' } : undefined}
+            className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 transition-transform duration-200"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 mx-auto" />
             <div className="flex items-center justify-between gap-3">
@@ -3215,19 +3319,23 @@ export default function App() {
         <div className="grid grid-cols-5 h-16 items-center max-w-xl mx-auto px-1">
           <button
             type="button"
-            onClick={() => { setMobileMenuOpen(false); setActiveTab('dashboard'); }}
+            onClick={() => { setTabAnimClass('apple-tab-enter'); setMobileMenuOpen(false); setActiveTab('dashboard'); }}
             className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (activeTab === 'dashboard' && !mobileMenuOpen ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
           >
-            <LayoutDashboard className="w-5 h-5" />
+            <span key={activeTab === 'dashboard' && !mobileMenuOpen ? 'dash-act' : 'dash'} className={activeTab === 'dashboard' && !mobileMenuOpen ? 'nav-pop' : ''}>
+              <LayoutDashboard className="w-5 h-5" />
+            </span>
             <span className="text-[10px] leading-tight">Tổng quan</span>
           </button>
 
           <button
             type="button"
-            onClick={() => { setMobileMenuOpen(false); setActiveTab('transactions'); }}
+            onClick={() => { setTabAnimClass('apple-tab-enter'); setMobileMenuOpen(false); setActiveTab('transactions'); }}
             className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (activeTab === 'transactions' && !mobileMenuOpen ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
           >
-            <ArrowLeftRight className="w-5 h-5" />
+            <span key={activeTab === 'transactions' && !mobileMenuOpen ? 'tx-act' : 'tx'} className={activeTab === 'transactions' && !mobileMenuOpen ? 'nav-pop' : ''}>
+              <ArrowLeftRight className="w-5 h-5" />
+            </span>
             <span className="text-[10px] leading-tight">Giao dịch</span>
           </button>
 
@@ -3237,7 +3345,7 @@ export default function App() {
               onClick={() => { setMobileMenuOpen(false); openCreateTx(); }}
               aria-label="Ghi giao dịch mới"
               title="Ghi giao dịch mới"
-              className="w-12 h-12 -mt-5 rounded-full bg-[#141413] hover:bg-[#2a2a28] active:scale-95 text-white shadow-md ring-4 ring-[#F7F7F5] flex items-center justify-center transition cursor-pointer"
+              className="fab-spring w-12 h-12 -mt-5 rounded-full bg-[#141413] hover:bg-[#2a2a28] text-white shadow-md ring-4 ring-[#F7F7F5] flex items-center justify-center cursor-pointer"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -3245,10 +3353,12 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => { setMobileMenuOpen(false); setActiveTab('wallets'); }}
+            onClick={() => { setTabAnimClass('apple-tab-enter'); setMobileMenuOpen(false); setActiveTab('wallets'); }}
             className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (activeTab === 'wallets' && !mobileMenuOpen ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
           >
-            <WalletIcon className="w-5 h-5" />
+            <span key={activeTab === 'wallets' && !mobileMenuOpen ? 'wal-act' : 'wal'} className={activeTab === 'wallets' && !mobileMenuOpen ? 'nav-pop' : ''}>
+              <WalletIcon className="w-5 h-5" />
+            </span>
             <span className="text-[10px] leading-tight">Ví tiền</span>
           </button>
 
@@ -3257,7 +3367,9 @@ export default function App() {
             onClick={() => setMobileMenuOpen((v) => !v)}
             className={'flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ' + (mobileMenuOpen || ['categories', 'goals', 'recurring', 'ai', 'admin'].includes(activeTab) ? 'text-[#141413] font-semibold' : 'text-[#8a8a84]')}
           >
-            <Menu className="w-5 h-5" />
+            <span key={mobileMenuOpen ? 'more-act' : 'more'} className={mobileMenuOpen ? 'nav-pop' : ''}>
+              <Menu className="w-5 h-5" />
+            </span>
             <span className="text-[10px] leading-tight">Thêm</span>
           </button>
         </div>
