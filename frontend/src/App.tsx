@@ -1412,6 +1412,46 @@ export default function App() {
             </button>
           </div>
         </div>
+        {showNotifDropdown && (
+          <>
+            <div
+              onClick={() => setShowNotifDropdown(false)}
+              className="fixed inset-0 z-40"
+            />
+            <div className="fixed left-3 right-3 top-16 lg:left-auto lg:right-8 lg:top-20 lg:w-80 bg-white apple-popover-enter rounded-2xl shadow-2xl border border-black/[0.09] z-50 overflow-hidden">
+              <div className="px-4 py-3 bg-[#f7f7f5] border-b border-black/[0.06] flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#141413]">Nhắc lịch định kỳ ({dueRecurrings.length})</span>
+                <button type="button" onClick={() => setShowNotifDropdown(false)} className="text-xs text-[#575753] hover:text-[#141413] cursor-pointer">Đóng</button>
+              </div>
+              <div className="max-h-72 overflow-y-auto divide-y divide-black/[0.06]">
+                {dueRecurrings.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-[#8a8a84]">Không có khoản định kỳ nào đến hạn trong 3 ngày tới.</div>
+                ) : (
+                  dueRecurrings.map((item: any) => (
+                    <div key={item.id} className="p-3.5 hover:bg-[#f7f7f5] transition flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#141413] truncate">{item.title || item.description || item.name || 'Khoản định kỳ'}</div>
+                        <div className="text-xs text-[#575753] mt-0.5 tabular-nums">
+                          Hạn: <span className="font-medium text-[#C4922B]">{item.nextDueDate || item.nextExecutionDate || item.nextDate || item.startDate}</span> ·{' '}
+                          <span className={item.type === 'INCOME' ? 'text-[#1F5F5B] font-semibold' : 'text-[#C25432] font-semibold'}>
+                            {formatVND(item.amount || 0)}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickExecuteRecurring(item)}
+                        className="shrink-0 px-2.5 py-1.5 bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                        Ghi nhận
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
         <header className={((activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'ai' || activeTab === 'admin') ? 'hidden lg:flex ' : 'flex ') + 'flex-wrap items-center justify-between gap-3 sm:gap-4 mb-4 lg:mb-8'}>
           <div className="hidden lg:flex items-center gap-3 min-w-0">
             <div className="min-w-0">
@@ -1473,40 +1513,6 @@ export default function App() {
               </button>
             </div>
             </div>
-
-            {showNotifDropdown && (
-              <div className="fixed left-3 right-3 top-16 lg:left-auto lg:right-8 lg:top-20 lg:w-80 bg-white apple-popover-enter rounded-2xl shadow-2xl border border-black/[0.09] z-50 overflow-hidden">
-                <div className="px-4 py-3 bg-[#f7f7f5] border-b border-black/[0.06] flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#141413]">Nhắc lịch định kỳ ({dueRecurrings.length})</span>
-                  <button type="button" onClick={() => setShowNotifDropdown(false)} className="text-xs text-[#575753] hover:text-[#141413] cursor-pointer">Đóng</button>
-                </div>
-                <div className="max-h-72 overflow-y-auto divide-y divide-black/[0.06]">
-                  {dueRecurrings.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-[#8a8a84]">Không có khoản định kỳ nào đến hạn trong 3 ngày tới.</div>
-                  ) : (
-                    dueRecurrings.map((item: any) => (
-                      <div key={item.id} className="p-3.5 hover:bg-[#f7f7f5] transition flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#141413] truncate">{item.title || item.description || item.name || 'Khoản định kỳ'}</div>
-                          <div className="text-xs text-[#575753] mt-0.5 tabular-nums">
-                            Hạn: <span className="font-medium text-[#C4922B]">{item.nextDueDate || item.nextExecutionDate || item.nextDate || item.startDate}</span> ·{' '}
-                            <span className={item.type === 'INCOME' ? 'text-[#1F5F5B] font-semibold' : 'text-[#C25432] font-semibold'}>
-                              {formatVND(item.amount || 0)}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickExecuteRecurring(item)}
-                          className="shrink-0 px-2.5 py-1.5 bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
-                          Ghi nhận
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
 
             {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'categories' || activeTab === 'ai') && (
               <div className="hidden lg:flex items-center gap-2 bg-white border border-black/[0.09] px-3 py-2 rounded-lg text-sm">
