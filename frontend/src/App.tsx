@@ -1333,13 +1333,17 @@ export default function App() {
 
             <main className="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 max-w-[1380px] mx-auto w-full">
         {/* Thanh trên cố định cho điện thoại / PWA */}
-        <div className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 mb-5 px-4 py-3 apple-glass border-b border-black/[0.06] flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#141413] text-white flex items-center justify-center font-bold text-sm shrink-0">
-              F
-            </div>
-            <span className="font-bold text-[#141413] text-base truncate">HTR FinMind</span>
-          </div>
+        <div className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 mb-4 px-4 py-3 apple-glass border-b border-black/[0.06] flex items-center justify-between gap-3">
+          <h1 className="text-base font-bold tracking-tight text-[#141413] truncate">
+            {activeTab === 'dashboard' && 'Tổng quan'}
+            {activeTab === 'wallets' && 'Danh sách ví'}
+            {activeTab === 'transactions' && 'Giao dịch'}
+            {activeTab === 'categories' && 'Danh mục & Hạn mức'}
+            {activeTab === 'goals' && 'Mục tiêu tiết kiệm'}
+            {activeTab === 'recurring' && 'Khoản định kỳ'}
+            {activeTab === 'ai' && 'Trợ lý AI'}
+            {activeTab === 'admin' && 'Quản trị hệ thống'}
+          </h1>
           <button
             type="button"
             onClick={() => setShowNotifDropdown((v) => !v)}
@@ -1355,8 +1359,8 @@ export default function App() {
             )}
           </button>
         </div>
-        <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
-          <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
+        <header className={(activeTab === 'admin' ? 'hidden lg:flex ' : 'flex ') + 'flex-wrap items-center justify-between gap-3 sm:gap-4 mb-4 lg:mb-8'}>
+          <div className="hidden lg:flex items-center gap-3 min-w-0">
             <div className="min-w-0">
             <h1 className="text-xl sm:text-[26px] font-bold tracking-[-0.025em] text-[#141413] leading-tight sm:truncate">
               {activeTab === 'dashboard' && 'Tổng quan tài chính'}
