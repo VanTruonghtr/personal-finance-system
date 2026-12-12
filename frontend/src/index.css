@@ -235,16 +235,7 @@ table th {
 
 @media (max-width: 1023px) {
   aside {
-    position: fixed !important;
-    top: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    overflow-y: auto !important;
-    z-index: 50 !important;
-    background: var(--ledger-surface) !important;
-    box-shadow: var(--ledger-shadow-lg);
+    display: none !important;
   }
 
   main {

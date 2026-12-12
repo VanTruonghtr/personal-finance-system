@@ -1176,19 +1176,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-transparent text-[#141413] relative overflow-x-clip">
-      {/* Lớp phủ mờ khi mở menu trên điện thoại */}
-      {mobileMenuOpen && (
-        <div
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-40 lg:hidden"
-        />
-      )}
-
       <aside
         className={
-          'fixed lg:sticky top-0 left-0 z-50 h-screen apple-glass-strong border-r border-black/[0.06] flex flex-col justify-between transition-all duration-300 shrink-0 ' +
-          (mobileMenuOpen ? 'translate-x-0 ' : '-translate-x-full lg:translate-x-0 ') +
-          (sidebarCollapsed ? 'w-64 lg:w-20 p-4 lg:px-2.5' : 'w-64 p-5')
+          'hidden lg:flex lg:sticky top-0 left-0 z-30 h-screen apple-glass-strong border-r border-black/[0.06] flex-col justify-between transition-all duration-300 shrink-0 ' +
+          (sidebarCollapsed ? 'lg:w-20 p-4 lg:px-2.5' : 'w-64 p-5')
         }
       >
         <div className="overflow-y-auto overflow-x-hidden">
@@ -3094,6 +3085,109 @@ export default function App() {
           <span className="absolute top-0 right-0 sm:top-0.5 sm:right-0.5 w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-emerald-400 border-2 border-white"></span>
         </button>
       </div>
+      )}
+
+      {/* Ngăn kéo Bottom Sheet khi bấm "Thêm" trên Mobile / PWA Android */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="lg:hidden fixed inset-0 bg-black/40 z-50 flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4"
+          >
+            <div className="w-10 h-1 rounded-full bg-black/15 mx-auto" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                  {user.fullName?.charAt(0).toUpperCase() || 'U'}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-[#141413] truncate">{user.fullName}</div>
+                  <div className="text-[11px] text-[#575753] truncate">{user.email}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] cursor-pointer"
+                aria-label="Đóng menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => { setActiveTab('categories'); setMobileMenuOpen(false); }}
+                className={'flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ' + (activeTab === 'categories' ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#141413] border-black/[0.06]')}
+              >
+                <Tags className="w-4 h-4 shrink-0" />
+                <span className="truncate">Danh mục ({categories.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('goals'); setMobileMenuOpen(false); }}
+                className={'flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ' + (activeTab === 'goals' ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#141413] border-black/[0.06]')}
+              >
+                <Target className="w-4 h-4 shrink-0" />
+                <span className="truncate">Mục tiêu ({goals.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('recurring'); setMobileMenuOpen(false); }}
+                className={'flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ' + (activeTab === 'recurring' ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#141413] border-black/[0.06]')}
+              >
+                <Repeat className="w-4 h-4 shrink-0" />
+                <span className="truncate">Định kỳ ({recurrings.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('ai'); fetchAiAnalysis(selectedMonth); setMobileMenuOpen(false); }}
+                className={'flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ' + (activeTab === 'ai' ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#141413] border-black/[0.06]')}
+              >
+                <Bot className="w-4 h-4 shrink-0" />
+                <span className="truncate">Trợ lý AI</span>
+              </button>
+              {user.role?.toUpperCase() === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('admin'); setMobileMenuOpen(false); }}
+                  className={'col-span-2 flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ' + (activeTab === 'admin' ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#141413] border-black/[0.06]')}
+                >
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span>Quản trị Hệ thống</span>
+                </button>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); setShowProfileModal(true); }}
+                className="px-3 py-2 rounded-lg bg-[#f0efea] text-[#141413] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <UserIcon className="w-3.5 h-3.5" /> Hồ sơ & Ngân sách
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); setShowChangePassModal(true); }}
+                className="px-3 py-2 rounded-lg bg-[#f0efea] text-[#141413] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" /> Đổi mật khẩu
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); handleLogout(); }}
+                className="px-3 py-2 rounded-lg bg-rose-50 text-[#B9382C] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Đăng xuất
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Thanh điều hướng dưới cùng cho Mobile / PWA Android */}

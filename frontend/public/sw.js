@@ -1,5 +1,5 @@
-const CACHE_NAME = 'htr-finmind-pwa-v1';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/pwa-icon.svg', '/favicon.svg'];
+const CACHE_NAME = 'htr-finmind-pwa-v2';
+const APP_SHELL = ['/manifest.webmanifest', '/pwa-icon.svg', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,6 +20,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || req.url.includes('/api/')) return;
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(new Request(req, { cache: 'no-store' })).catch(() => caches.match('/'))
+    );
+    return;
+  }
   event.respondWith(
     fetch(req)
       .then((res) => {
