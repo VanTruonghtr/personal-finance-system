@@ -11,6 +11,7 @@ import AdminPanel from './components/AdminPanel';
 import type { Wallet, TransactionItem, UserProfile } from './types/finance';
 import { CASHFLOW_COLORS, LEDGER_CATEGORY_PALETTE, resolveCategoryColor } from './utils/ledgerColors';
 import { ToastBanner, ConfirmModal, type ToastState, type ConfirmState } from './components/FeedbackUI';
+import { LedgerSelect, LedgerDatePicker } from './components/LedgerSelect';
 import {
   LayoutDashboard, Wallet as WalletIcon, ArrowLeftRight, LogOut,
   Plus, TrendingUp, TrendingDown, Trash2, Search, CreditCard, Banknote, Smartphone,
@@ -71,62 +72,7 @@ const parseInputMoney = (val: string) => {
 const PRESET_COLORS = [...LEDGER_CATEGORY_PALETTE];
 
 function CustomDateSelect({ value, onChange, allowClear = false }: { value: string; onChange: (val: string) => void; allowClear?: boolean }) {
-  const parts = value ? value.split('-') : [];
-  const y = parts[0] || '';
-  const m = parts[1] ? String(Number(parts[1])) : '';
-  const d = parts[2] ? String(Number(parts[2])) : '';
-
-  const updateDate = (newY: string, newM: string, newD: string) => {
-    if (!newY && !newM && !newD) { onChange(''); return; }
-    const now = new Date();
-    const fy = newY || String(now.getFullYear());
-    const fm = (newM || String(now.getMonth() + 1)).padStart(2, '0');
-    const fd = (newD || String(now.getDate())).padStart(2, '0');
-    onChange(`${fy}-${fm}-${fd}`);
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-3 gap-2">
-        <select
-          value={d}
-          onChange={(e) => updateDate(y, m, e.target.value)}
-          className="px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer">
-          <option value="">Ngày</option>
-          {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-            <option key={day} value={day}>Ngày {day}</option>
-          ))}
-        </select>
-
-        <select
-          value={m}
-          onChange={(e) => updateDate(y, e.target.value, d)}
-          className="px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer">
-          <option value="">Tháng</option>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
-            <option key={month} value={month}>Tháng {month}</option>
-          ))}
-        </select>
-
-        <select
-          value={y}
-          onChange={(e) => updateDate(e.target.value, m, d)}
-          className="px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer">
-          <option value="">Năm</option>
-          {Array.from({ length: 10 }, (_, i) => new Date().getFullYear() + i).map((year) => (
-            <option key={year} value={year}>{year}</option>
-          ))}
-        </select>
-      </div>
-      {allowClear && value && (
-        <div className="text-right">
-          <button type="button" onClick={() => onChange('')} className="text-xs text-rose-500 hover:underline cursor-pointer">
-            Xóa ngày đã chọn
-          </button>
-        </div>
-      )}
-    </div>
-  );
+  return <LedgerDatePicker value={value} onChange={onChange} allowClear={allowClear} />;
 }
 
 function renderFormattedMessage(text: string) {
@@ -1380,22 +1326,22 @@ export default function App() {
           </h1>
           <div className="flex items-center gap-2 shrink-0">
             {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'categories' || activeTab === 'ai') && (
-              <div className="flex items-center gap-1 bg-[#f0efea] px-2.5 py-1.5 rounded-lg border border-black/[0.06]">
-                <Calendar className="w-3.5 h-3.5 text-[#575753] shrink-0" />
-                <select
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  aria-label="Chọn tháng xem dữ liệu"
-                  className="bg-transparent text-xs font-semibold text-[#141413] focus:outline-none cursor-pointer"
-                >
-                  <option value="ALL">Tất cả</option>
-                  {availableMonths.map((m) => (
-                    <option key={m} value={m}>
-                      {m.split('-')[1]}/{m.split('-')[0]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <LedgerSelect
+                value={selectedMonth}
+                onChange={setSelectedMonth}
+                title="Chọn kỳ xem dữ liệu"
+                compact
+                subtle
+                align="right"
+                icon={<Calendar className="w-3.5 h-3.5" />}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  ...availableMonths.map((m) => ({
+                    value: m,
+                    label: `${m.split('-')[1]}/${m.split('-')[0]}`,
+                  })),
+                ]}
+              />
             )}
             <button
               type="button"
@@ -1516,19 +1462,21 @@ export default function App() {
             </div>
 
             {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'categories' || activeTab === 'ai') && (
-              <div className="hidden lg:flex items-center gap-2 bg-white border border-black/[0.09] px-3 py-2 rounded-lg text-sm">
-                <Calendar className="w-4 h-4 text-[#8a8a84] shrink-0" />
-                <select
+              <div className="hidden lg:block min-w-[168px]">
+                <LedgerSelect
                   value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="bg-transparent focus:outline-none text-[#141413] font-medium cursor-pointer w-full sm:w-auto min-w-0">
-                  <option value="ALL">Tất cả thời gian</option>
-                  {availableMonths.map((m) => (
-                    <option key={m} value={m}>
-                      Tháng {m.split('-')[1]}/{m.split('-')[0]}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedMonth}
+                  title="Chọn kỳ xem dữ liệu"
+                  align="right"
+                  icon={<Calendar className="w-4 h-4" />}
+                  options={[
+                    { value: 'ALL', label: 'Tất cả thời gian' },
+                    ...availableMonths.map((m) => ({
+                      value: m,
+                      label: `Tháng ${m.split('-')[1]}/${m.split('-')[0]}`,
+                    })),
+                  ]}
+                />
               </div>
             )}
 
@@ -1724,27 +1672,23 @@ export default function App() {
                       <span className="text-[#575753] font-medium">Khoảng thời gian:</span>
                       <div className="flex items-center gap-1.5">
                         <span className="text-[#8a8a84]">Từ</span>
-                        <select
+                        <LedgerSelect
                           value={cashflowFrom || cashflowData.effectiveFrom}
-                          onChange={(e) => setCashflowFrom(e.target.value)}
-                          className="px-2 py-1 rounded-md bg-white border border-black/[0.09] text-xs font-medium text-[#141413] cursor-pointer"
-                        >
-                          {cashflowMonthOptions.map((ym) => (
-                            <option key={ym} value={ym}>{formatMonthVN(ym)}</option>
-                          ))}
-                        </select>
+                          onChange={setCashflowFrom}
+                          title="Từ tháng"
+                          compact
+                          options={cashflowMonthOptions.map((ym) => ({ value: ym, label: formatMonthVN(ym) }))}
+                        />
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="text-[#8a8a84]">Đến</span>
-                        <select
+                        <LedgerSelect
                           value={cashflowTo || cashflowData.effectiveTo}
-                          onChange={(e) => setCashflowTo(e.target.value)}
-                          className="px-2 py-1 rounded-md bg-white border border-black/[0.09] text-xs font-medium text-[#141413] cursor-pointer"
-                        >
-                          {cashflowMonthOptions.map((ym) => (
-                            <option key={ym} value={ym}>{formatMonthVN(ym)}</option>
-                          ))}
-                        </select>
+                          onChange={setCashflowTo}
+                          title="Đến tháng"
+                          compact
+                          options={cashflowMonthOptions.map((ym) => ({ value: ym, label: formatMonthVN(ym) }))}
+                        />
                       </div>
                     </div>
                   )}
@@ -1840,22 +1784,23 @@ export default function App() {
                         </button>
                       ))}
                     </div>
-                    <select
+                    <LedgerSelect
                       value={activeCatPeriod}
-                      onChange={(e) => setCatChartPeriod(e.target.value)}
-                      className="px-2 py-1 rounded-lg bg-[#f7f7f5] border border-black/[0.09] text-xs font-medium text-[#141413] cursor-pointer"
-                    >
-                      {catChartMode === 'MONTH' && availableChartPeriods.months.map((m) => (
-                        <option key={m} value={m}>{formatMonthVN(m)}</option>
-                      ))}
-                      {catChartMode === 'QUARTER' && availableChartPeriods.quarters.map((q) => {
-                        const [y, qNum] = q.split('-Q');
-                        return <option key={q} value={q}>Quý {qNum}/{y}</option>;
-                      })}
-                      {catChartMode === 'YEAR' && availableChartPeriods.years.map((y) => (
-                        <option key={y} value={y}>Năm {y}</option>
-                      ))}
-                    </select>
+                      onChange={setCatChartPeriod}
+                      title={catChartMode === 'MONTH' ? 'Chọn tháng' : catChartMode === 'QUARTER' ? 'Chọn quý' : 'Chọn năm'}
+                      compact
+                      align="right"
+                      options={
+                        catChartMode === 'MONTH'
+                          ? availableChartPeriods.months.map((m) => ({ value: m, label: formatMonthVN(m) }))
+                          : catChartMode === 'QUARTER'
+                          ? availableChartPeriods.quarters.map((q) => {
+                              const [y, qNum] = q.split('-Q');
+                              return { value: q, label: `Quý ${qNum}/${y}` };
+                            })
+                          : availableChartPeriods.years.map((y) => ({ value: y, label: `Năm ${y}` }))
+                      }
+                    />
                   </div>
                 </div>
                 {categoryChartPieData.length === 0 ? (
@@ -2086,32 +2031,59 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className={(showMobileTxFilters ? 'flex ' : 'hidden md:flex ') + 'flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0 w-full md:w-auto'}>
-                    <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
-                      <option value="">Tất cả loại</option>
-                      <option value="INCOME">Thu nhập</option>
-                      <option value="EXPENSE">Chi tiêu</option>
-                      <option value="TRANSFER">Chuyển ví</option>
-                    </select>
-                    <select value={filterWalletId} onChange={(e) => setFilterWalletId(Number(e.target.value))} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
-                      <option value={0}>Tất cả ví</option>
-                      {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                    <select value={filterCategoryId} onChange={(e) => setFilterCategoryId(Number(e.target.value))} className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-black/[0.09] rounded-lg text-sm bg-white cursor-pointer">
-                      <option value={0}>Tất cả danh mục</option>
-                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    <div className="flex items-center gap-1.5 border border-black/[0.09] rounded-lg px-3 py-2 bg-white flex-1 sm:flex-none min-w-0">
-                      <ArrowUpDown className="w-4 h-4 text-[#8a8a84] shrink-0" />
-                      <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="text-sm bg-transparent focus:outline-none cursor-pointer font-medium text-[#141413] w-full min-w-0">
-                        <option value="DATE_DESC">Thời gian: Mới nhất trước</option>
-                        <option value="DATE_ASC">Thời gian: Cũ nhất trước</option>
-                        <option value="AMOUNT_DESC">Số tiền: Cao → Thấp</option>
-                        <option value="AMOUNT_ASC">Số tiền: Thấp → Cao</option>
-                        <option value="CAT_ASC">Danh mục: A → Z</option>
-                        <option value="CAT_DESC">Danh mục: Z → A</option>
-                      </select>
-                    </div>
+                  <div className={(showMobileTxFilters ? 'grid grid-cols-2 md:flex ' : 'hidden md:flex ') + 'flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0 w-full md:w-auto'}>
+                    <LedgerSelect
+                      value={filterType}
+                      onChange={setFilterType}
+                      title="Lọc theo loại giao dịch"
+                      className="min-w-0 md:min-w-[132px]"
+                      options={[
+                        { value: '', label: 'Tất cả loại' },
+                        { value: 'INCOME', label: 'Thu nhập', dotColor: '#1F5F5B' },
+                        { value: 'EXPENSE', label: 'Chi tiêu', dotColor: '#D97742' },
+                        { value: 'TRANSFER', label: 'Chuyển ví', dotColor: '#2B4C7E' },
+                      ]}
+                    />
+                    <LedgerSelect
+                      value={String(filterWalletId)}
+                      onChange={(v) => setFilterWalletId(Number(v))}
+                      title="Lọc theo ví"
+                      className="min-w-0 md:min-w-[136px]"
+                      options={[
+                        { value: '0', label: 'Tất cả ví' },
+                        ...wallets.map((w) => ({ value: String(w.id), label: w.name })),
+                      ]}
+                    />
+                    <LedgerSelect
+                      value={String(filterCategoryId)}
+                      onChange={(v) => setFilterCategoryId(Number(v))}
+                      title="Lọc theo danh mục"
+                      className="min-w-0 md:min-w-[152px]"
+                      options={[
+                        { value: '0', label: 'Tất cả danh mục' },
+                        ...categories.map((c) => ({
+                          value: String(c.id),
+                          label: c.name,
+                          dotColor: resolveCategoryColor(c.name, c.color, c.type),
+                        })),
+                      ]}
+                    />
+                    <LedgerSelect
+                      value={sortBy}
+                      onChange={(v) => setSortBy(v as any)}
+                      title="Sắp xếp giao dịch"
+                      align="right"
+                      icon={<ArrowUpDown className="w-3.5 h-3.5" />}
+                      className="min-w-0 md:min-w-[175px]"
+                      options={[
+                        { value: 'DATE_DESC', label: 'Mới nhất trước' },
+                        { value: 'DATE_ASC', label: 'Cũ nhất trước' },
+                        { value: 'AMOUNT_DESC', label: 'Số tiền: Cao → Thấp' },
+                        { value: 'AMOUNT_ASC', label: 'Số tiền: Thấp → Cao' },
+                        { value: 'CAT_ASC', label: 'Danh mục: A → Z' },
+                        { value: 'CAT_DESC', label: 'Danh mục: Z → A' },
+                      ]}
+                    />
                     {(filterType || filterWalletId > 0 || filterCategoryId > 0 || filterKeyword) && (
                       <button
                         type="button"
