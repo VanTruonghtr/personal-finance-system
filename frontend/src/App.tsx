@@ -404,6 +404,7 @@ export default function App() {
   const [showMobileTxFilters, setShowMobileTxFilters] = useState<boolean>(false);
   const [tabAnimClass, setTabAnimClass] = useState<'apple-tab-enter' | 'tab-slide-left' | 'tab-slide-right'>('apple-tab-enter');
   const [sheetDragY, setSheetDragY] = useState<number>(0);
+  const sheetDragYRef = useRef<number>(0);
   const sheetTouchStartYRef = useRef<number | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number; ignored: boolean } | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
@@ -3208,21 +3209,28 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             onTouchStart={(e) => {
               sheetTouchStartYRef.current = e.touches[0].clientY;
+              sheetDragYRef.current = 0;
             }}
             onTouchMove={(e) => {
               if (sheetTouchStartYRef.current === null) return;
               const delta = e.touches[0].clientY - sheetTouchStartYRef.current;
-              if (delta > 0) setSheetDragY(Math.min(delta, 240));
+              if (delta > 0) {
+                const clamped = Math.min(delta, 280);
+                sheetDragYRef.current = clamped;
+                setSheetDragY(clamped);
+              }
             }}
             onTouchEnd={() => {
-              if (sheetDragY > 80) {
+              const finalDrag = sheetDragYRef.current;
+              sheetDragYRef.current = 0;
+              sheetTouchStartYRef.current = null;
+              setSheetDragY(0);
+              if (finalDrag > 65) {
                 setMobileMenuOpen(false);
               }
-              setSheetDragY(0);
-              sheetTouchStartYRef.current = null;
             }}
-            style={sheetDragY > 0 ? { transform: `translateY(${sheetDragY}px)`, transition: 'none' } : undefined}
-            className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 transition-transform duration-200"
+            style={sheetDragY > 0 ? { transform: `translateY(${sheetDragY}px)`, transition: 'none', animation: 'none' } : undefined}
+            className="sheet-slide-up touch-none overscroll-contain w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 transition-transform duration-200"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 mx-auto" />
             <div className="flex items-center justify-between gap-3">

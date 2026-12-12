@@ -22,13 +22,11 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  overscroll-behavior-y: none;
 }
 
 body {
   background-color: var(--ledger-bg);
   color: var(--ledger-ink);
-  overscroll-behavior-y: none;
 }
 
 .font-mono {
@@ -233,7 +231,7 @@ textarea:focus {
 }
 
 .sheet-slide-up {
-  animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .bar-grow-y {
@@ -390,6 +388,6 @@ table th {
     width: 100% !important;
     max-height: 92dvh !important;
     padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)) !important;
-    animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+    animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
