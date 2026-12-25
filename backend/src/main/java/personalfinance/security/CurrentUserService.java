@@ -12,6 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
 import personalfinance.entity.User;
 import personalfinance.repository.UserRepository;
 
+import java.util.Locale;
+
 @Component
 @RequiredArgsConstructor
 public class CurrentUserService {
@@ -31,17 +33,11 @@ public class CurrentUserService {
             String header = req.getHeader("Authorization");
             if (header != null && header.startsWith("Bearer ")) {
                 String token = header.substring(7).trim();
-                if (jwtService.isTokenValid(token)) {
+                if (!token.isEmpty() && jwtService.isTokenValid(token)) {
                     String email = jwtService.extractEmail(token);
-                    return userRepository.findByEmail(email)
-                            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Không tìm thấy người dùng"));
-                }
-                if (token.startsWith("bearer-token-")) {
-                    try {
-                        Long id = Long.parseLong(token.substring("bearer-token-".length()));
-                        return userRepository.findById(id)
-                                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ"));
-                    } catch (NumberFormatException ignored) {
+                    if (email != null && !email.isBlank()) {
+                        return userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
+                                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Không tìm thấy người dùng"));
                     }
                 }
             }

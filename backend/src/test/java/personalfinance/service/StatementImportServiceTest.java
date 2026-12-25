@@ -33,7 +33,7 @@ class StatementImportServiceTest {
     void setUp() {
         QuickParseService quickParseService = new QuickParseService(walletRepository, categoryRepository, categoryRuleRepository);
         statementImportService = new StatementImportService(
-                transactionRepository, categoryRepository, categoryRuleRepository, quickParseService, transactionService
+                transactionRepository, categoryRepository, categoryRuleRepository, quickParseService, transactionService, walletRepository
         );
     }
 

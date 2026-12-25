@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 export interface SelectOption {
@@ -20,6 +21,13 @@ interface LedgerSelectProps {
   className?: string;
 }
 
+export function toIsoDate(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function LedgerSelect({
   value,
   onChange,
@@ -34,26 +42,63 @@ export function LedgerSelect({
 }: LedgerSelectProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: 180,
+  });
 
   const selected = options.find((o) => o.value === value);
+
+  const updatePos = useCallback(() => {
+    if (!rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    const width = Math.min(260, Math.max(180, rect.width));
+    const left =
+      align === 'right'
+        ? Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))
+        : Math.max(8, Math.min(window.innerWidth - width - 8, rect.left));
+    const estHeight = Math.min(260, options.length * 36 + 16);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < estHeight && rect.top > spaceBelow) {
+      setPos({ bottom: window.innerHeight - rect.top + 6, left, width });
+    } else {
+      setPos({ top: rect.bottom + 6, left, width });
+    }
+  }, [align, options.length]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePos();
+  }, [open, updatePos]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    const onOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
         setOpen(false);
       }
     };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onOutside);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onOutside);
+    const onOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
     };
-  }, [open]);
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', updatePos);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', updatePos);
+    };
+  }, [open, updatePos]);
 
   return (
     <div ref={rootRef} className={'relative ' + className}>
@@ -63,7 +108,7 @@ export function LedgerSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         className={
-          'w-full inline-flex items-center justify-between gap-1.5 rounded-lg border transition cursor-pointer select-none text-left ' +
+          'w-full inline-flex items-center justify-between gap-1.5 rounded-lg border transition cursor-pointer select-none text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#141413] ' +
           (subtle
             ? 'bg-[#f0efea] hover:bg-[#e5e4de] border-black/[0.06] text-[#141413] '
             : 'bg-white hover:bg-[#fafaf8] border-black/[0.09] text-[#141413] ') +
@@ -88,109 +133,118 @@ export function LedgerSelect({
         />
       </button>
 
-      {open && (
-        <>
-          {/* Mobile Bottom Sheet Picker */}
-          <div
-            onClick={() => setOpen(false)}
-            className="sm:hidden fixed inset-0 bg-black/40 z-[70] flex items-end"
-          >
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            {/* Mobile Bottom Sheet Picker */}
             <div
-              onClick={(e) => e.stopPropagation()}
-              className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl max-h-[75dvh] flex flex-col"
+              onClick={() => setOpen(false)}
+              className="sm:hidden fixed inset-0 bg-black/40 z-[9990] flex items-end"
             >
-              <div className="w-10 h-1 rounded-full bg-black/15 mx-auto mb-3 shrink-0" />
-              <div className="flex items-center justify-between pb-3 border-b border-black/[0.06] shrink-0">
-                <span className="text-sm font-bold text-[#141413]">{title}</span>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="p-1.5 rounded-lg text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] cursor-pointer"
-                  aria-label="Đóng"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div role="listbox" className="overflow-y-auto pt-2 space-y-1">
-                {options.map((opt) => {
-                  const active = opt.value === value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onClick={() => {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
-                      className={
-                        'w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-xl text-sm text-left transition cursor-pointer ' +
-                        (active
-                          ? 'bg-[#f0efea] text-[#141413] font-semibold'
-                          : 'text-[#575753] hover:bg-[#f7f7f5]')
-                      }
-                    >
-                      <span className="inline-flex items-center gap-2.5 min-w-0 truncate">
-                        {opt.dotColor && (
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: opt.dotColor }}
-                          />
-                        )}
-                        <span className="truncate">{opt.label}</span>
-                      </span>
-                      {active && <Check className="w-4 h-4 text-[#1F5F5B] shrink-0" />}
-                    </button>
-                  );
-                })}
+              <div
+                ref={popoverRef}
+                onClick={(e) => e.stopPropagation()}
+                className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl max-h-[75dvh] flex flex-col"
+              >
+                <div className="w-10 h-1 rounded-full bg-black/15 mx-auto mb-3 shrink-0" />
+                <div className="flex items-center justify-between pb-3 border-b border-black/[0.06] shrink-0">
+                  <span className="text-sm font-bold text-[#141413]">{title}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="p-1.5 rounded-lg text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] cursor-pointer"
+                    aria-label="Đóng"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div role="listbox" className="overflow-y-auto pt-2 space-y-1">
+                  {options.map((opt) => {
+                    const active = opt.value === value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          onChange(opt.value);
+                          setOpen(false);
+                        }}
+                        className={
+                          'w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-xl text-sm text-left transition cursor-pointer ' +
+                          (active
+                            ? 'bg-[#f0efea] text-[#141413] font-semibold'
+                            : 'text-[#575753] hover:bg-[#f7f7f5]')
+                        }
+                      >
+                        <span className="inline-flex items-center gap-2.5 min-w-0 truncate">
+                          {opt.dotColor && (
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: opt.dotColor }}
+                            />
+                          )}
+                          <span className="truncate">{opt.label}</span>
+                        </span>
+                        {active && <Check className="w-4 h-4 text-[#1F5F5B] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Desktop Popover */}
-          <div
-            role="listbox"
-            className={
-              'hidden sm:block absolute top-full mt-1.5 min-w-[180px] w-full max-w-[260px] bg-white rounded-xl border border-black/[0.09] shadow-xl p-1.5 max-h-64 overflow-y-auto z-[70] apple-popover-enter ' +
-              (align === 'right' ? 'right-0' : 'left-0')
-            }
-          >
-            {options.map((opt) => {
-              const active = opt.value === value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                  className={
-                    'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition cursor-pointer ' +
-                    (active
-                      ? 'bg-[#f0efea] text-[#141413] font-semibold'
-                      : 'text-[#575753] hover:bg-[#f7f7f5] hover:text-[#141413]')
-                  }
-                >
-                  <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                    {opt.dotColor && (
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: opt.dotColor }}
-                      />
-                    )}
-                    <span className="truncate">{opt.label}</span>
-                  </span>
-                  {active && <Check className="w-3.5 h-3.5 text-[#1F5F5B] shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
+            {/* Desktop Fixed Portal Popover (never clipped by modal scroll containers) */}
+            <div
+              ref={popoverRef}
+              role="listbox"
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                bottom: pos.bottom,
+                left: pos.left,
+                width: pos.width,
+              }}
+              className="hidden sm:block bg-white rounded-xl border border-black/[0.09] shadow-xl p-1.5 max-h-64 overflow-y-auto z-[9990] apple-popover-enter"
+            >
+              {options.map((opt) => {
+                const active = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={
+                      'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition cursor-pointer ' +
+                      (active
+                        ? 'bg-[#f0efea] text-[#141413] font-semibold'
+                        : 'text-[#575753] hover:bg-[#f7f7f5] hover:text-[#141413]')
+                    }
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                      {opt.dotColor && (
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: opt.dotColor }}
+                        />
+                      )}
+                      <span className="truncate">{opt.label}</span>
+                    </span>
+                    {active && <Check className="w-3.5 h-3.5 text-[#1F5F5B] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 }
@@ -203,13 +257,6 @@ interface LedgerDatePickerProps {
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 function formatDisplayDate(iso: string): string {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Chọn ngày';
   const [y, m, d] = iso.split('-');
@@ -219,13 +266,18 @@ function formatDisplayDate(iso: string): string {
 export function LedgerDatePicker({ value, onChange, allowClear = false }: LedgerDatePickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
 
-  const todayIso = useMemo(() => toIsoDate(new Date()), []);
+  const todayIso = toIsoDate(new Date());
   const yesterdayIso = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
     return toIsoDate(d);
-  }, []);
+  }, [todayIso]);
 
   const initialDate = useMemo(() => {
     if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -244,27 +296,55 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
     setViewMonth(initialDate.month);
   }, [initialDate.year, initialDate.month, open]);
 
+  const updatePos = useCallback(() => {
+    if (!rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    const width = 288;
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.left));
+    const estHeight = 315;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < estHeight && rect.top > spaceBelow) {
+      setPos({ bottom: window.innerHeight - rect.top + 6, left });
+    } else {
+      setPos({ top: rect.bottom + 6, left });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePos();
+  }, [open, updatePos]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    const onOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
         setOpen(false);
       }
     };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onOutside);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onOutside);
+    const onOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
     };
-  }, [open]);
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', updatePos);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', updatePos);
+    };
+  }, [open, updatePos]);
 
   const calendarDays = useMemo(() => {
     const firstOfMonth = new Date(viewYear, viewMonth, 1);
-    const startOffset = (firstOfMonth.getDay() + 6) % 7; // Monday = 0
+    const startOffset = (firstOfMonth.getDay() + 6) % 7;
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const cells: (string | null)[] = [];
     for (let i = 0; i < startOffset; i++) cells.push(null);
@@ -374,7 +454,7 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2 bg-white hover:bg-[#fafaf8] border border-black/[0.09] rounded-lg text-sm font-medium text-[#141413] tabular-nums cursor-pointer"
+          className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2 bg-white hover:bg-[#fafaf8] border border-black/[0.09] rounded-lg text-sm font-medium text-[#141413] tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#141413]"
         >
           <span className="inline-flex items-center gap-2">
             <Calendar className="w-4 h-4 text-[#575753]" />
@@ -403,26 +483,40 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
         )}
       </div>
 
-      {open && (
-        <>
-          <div
-            onClick={() => setOpen(false)}
-            className="sm:hidden fixed inset-0 bg-black/40 z-[80] flex items-end"
-          >
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
             <div
-              onClick={(e) => e.stopPropagation()}
-              className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
+              onClick={() => setOpen(false)}
+              className="sm:hidden fixed inset-0 bg-black/40 z-[9995] flex items-end"
             >
-              <div className="w-10 h-1 rounded-full bg-black/15 mx-auto mb-3" />
+              <div
+                ref={popoverRef}
+                onClick={(e) => e.stopPropagation()}
+                className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
+              >
+                <div className="w-10 h-1 rounded-full bg-black/15 mx-auto mb-3" />
+                {renderCalendarContent()}
+              </div>
+            </div>
+
+            <div
+              ref={popoverRef}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                bottom: pos.bottom,
+                left: pos.left,
+                width: 288,
+              }}
+              className="hidden sm:block bg-white rounded-xl border border-black/[0.09] shadow-xl p-3.5 z-[9995] apple-popover-enter"
+            >
               {renderCalendarContent()}
             </div>
-          </div>
-
-          <div className="hidden sm:block absolute left-0 top-full mt-1.5 w-72 bg-white rounded-xl border border-black/[0.09] shadow-xl p-3.5 z-[80] apple-popover-enter">
-            {renderCalendarContent()}
-          </div>
-        </>
-      )}
+          </>,
+          document.body
+        )}
     </div>
   );
 }

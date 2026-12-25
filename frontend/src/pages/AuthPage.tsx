@@ -97,8 +97,12 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
     };
 
     if (initGoogle()) return;
+    let attempts = 0;
     const timer = window.setInterval(() => {
-      if (initGoogle()) window.clearInterval(timer);
+      attempts += 1;
+      if (initGoogle() || attempts >= 25) {
+        window.clearInterval(timer);
+      }
     }, 300);
 
     return () => window.clearInterval(timer);
@@ -220,20 +224,20 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
           <button
             type="button"
             onClick={() => switchMode(mode === 'register_otp' ? 'register' : 'login')}
-            className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-emerald-600 cursor-pointer"
+            className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#575753] hover:text-[#141413] cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Quay lại
           </button>
         )}
 
-        <h2 className="text-2xl font-bold text-slate-800 mb-1">
+        <h2 className="text-2xl font-bold text-[#141413] mb-1">
           {mode === 'login' && 'Chào mừng trở lại'}
           {mode === 'register' && 'Tạo tài khoản mới'}
           {mode === 'register_otp' && 'Xác nhận địa chỉ Email'}
           {mode === 'forgot' && 'Quên mật khẩu'}
           {mode === 'forgot_otp' && 'Đặt lại mật khẩu mới'}
         </h2>
-        <p className="text-sm text-slate-500 mb-5">
+        <p className="text-sm text-[#575753] mb-5">
           {mode === 'login' && 'Đăng nhập để theo dõi thu chi và ngân sách của bạn'}
           {mode === 'register' && 'Đăng ký tài khoản và xác thực nhanh qua mã OTP email'}
           {mode === 'register_otp' && `Nhập mã 6 số đã gửi về ${email}`}
@@ -242,13 +246,13 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
         </p>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-sm">
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#B9382C] text-sm">
             {error}
           </div>
         )}
 
         {successMsg && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1F5F5B] text-sm">
             {successMsg}
           </div>
         )}
@@ -256,16 +260,16 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
         <form autoComplete="off" onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Họ và tên</label>
+              <label className="block text-sm font-medium text-[#141413] mb-1">Họ và tên</label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <User className="w-4 h-4 text-[#8a8a84] absolute left-3.5 top-3" />
                 <input
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Nguyễn Văn A"
-                  className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-xl text-sm text-[#141413] placeholder:text-[#8a8a84] focus:outline-none focus:border-[#141413] focus:ring-2 focus:ring-[#141413]/10"
                 />
               </div>
             </div>
@@ -273,16 +277,16 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
 
           {(mode === 'login' || mode === 'register' || mode === 'forgot') && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
+              <label className="block text-sm font-medium text-[#141413] mb-1">Email</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Mail className="w-4 h-4 text-[#8a8a84] absolute left-3.5 top-3" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="example@gmail.com"
-                  className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-xl text-sm text-[#141413] placeholder:text-[#8a8a84] focus:outline-none focus:border-[#141413] focus:ring-2 focus:ring-[#141413]/10"
                 />
               </div>
             </div>
@@ -291,18 +295,18 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
           {(mode === 'register_otp' || mode === 'forgot_otp') && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-sm font-medium text-slate-700">Mã xác nhận (6 số)</label>
+                <label className="block text-sm font-medium text-[#141413]">Mã xác nhận (6 số)</label>
                 <button
                   type="button"
                   disabled={loading}
                   onClick={handleResendOtp}
-                  className="text-xs font-semibold text-emerald-600 hover:underline cursor-pointer disabled:opacity-50"
+                  className="text-xs font-semibold text-[#1F5F5B] hover:underline cursor-pointer disabled:opacity-50"
                 >
                   Gửi lại mã
                 </button>
               </div>
               <div className="relative">
-                <ShieldCheck className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <ShieldCheck className="w-4 h-4 text-[#8a8a84] absolute left-3.5 top-3" />
                 <input
                   type="text"
                   inputMode="numeric"
@@ -311,7 +315,7 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                   placeholder="123456"
-                  className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-xl text-sm font-bold text-[#141413] tracking-[0.35em] tabular-nums focus:outline-none focus:border-[#141413] focus:ring-2 focus:ring-[#141413]/10"
                 />
               </div>
             </div>
@@ -320,21 +324,21 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
           {(mode === 'login' || mode === 'register' || mode === 'forgot_otp') && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-sm font-medium text-slate-700">
+                <label className="block text-sm font-medium text-[#141413]">
                   {mode === 'forgot_otp' ? 'Mật khẩu mới' : 'Mật khẩu'}
                 </label>
                 {mode === 'login' && (
                   <button
                     type="button"
                     onClick={() => switchMode('forgot')}
-                    className="text-xs font-semibold text-emerald-600 hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#1F5F5B] hover:underline cursor-pointer"
                   >
                     Quên mật khẩu?
                   </button>
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Lock className="w-4 h-4 text-[#8a8a84] absolute left-3.5 top-3" />
                 <input
                   type="password"
                   required
@@ -342,7 +346,7 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-xl text-sm text-[#141413] focus:outline-none focus:border-[#141413] focus:ring-2 focus:ring-[#141413]/10"
                 />
               </div>
             </div>
@@ -350,9 +354,9 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
 
           {(mode === 'register' || mode === 'forgot_otp') && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Nhập lại mật khẩu</label>
+              <label className="block text-sm font-medium text-[#141413] mb-1">Nhập lại mật khẩu</label>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <KeyRound className="w-4 h-4 text-[#8a8a84] absolute left-3.5 top-3" />
                 <input
                   type="password"
                   required
@@ -360,7 +364,7 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.09] rounded-xl text-sm text-[#141413] focus:outline-none focus:border-[#141413] focus:ring-2 focus:ring-[#141413]/10"
                 />
               </div>
             </div>
@@ -390,10 +394,10 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
           <>
             <div className="relative my-5">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-slate-200"></div>
+                <div className="w-full border-t border-black/[0.08]"></div>
               </div>
               <div className="relative flex justify-center text-xs">
-                <span className="bg-white px-3 text-slate-400">hoặc tiếp tục với</span>
+                <span className="bg-white px-3 text-[#8a8a84]">hoặc tiếp tục với</span>
               </div>
             </div>
 
@@ -402,20 +406,20 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
                 <div ref={googleBtnRef} />
               </div>
             ) : (
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                Thêm <code className="font-semibold text-slate-700">VITE_GOOGLE_CLIENT_ID</code> vào file <code className="font-semibold">.env</code> để bật nút đăng nhập Google
+              <div className="p-2.5 rounded-xl bg-[#f7f7f5] border border-dashed border-black/[0.1] text-center text-xs text-[#575753]">
+                Thêm <code className="font-semibold text-[#141413]">VITE_GOOGLE_CLIENT_ID</code> vào file <code className="font-semibold">.env</code> để bật nút đăng nhập Google
               </div>
             )}
           </>
         )}
 
         {(mode === 'login' || mode === 'register') && (
-          <div className="mt-6 text-center text-sm text-slate-600">
+          <div className="mt-6 text-center text-sm text-[#575753]">
             {mode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'}{' '}
             <button
               type="button"
               onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-              className="text-[#0f766e] font-semibold hover:underline cursor-pointer"
+              className="text-[#1F5F5B] font-semibold hover:underline cursor-pointer"
             >
               {mode === 'login' ? 'Đăng ký miễn phí' : 'Đăng nhập'}
             </button>

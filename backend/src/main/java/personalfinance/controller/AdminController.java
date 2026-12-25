@@ -2,6 +2,7 @@ package personalfinance.controller;
 
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import personalfinance.entity.Category;
@@ -43,9 +44,7 @@ public class AdminController {
         long maxMemMb = rt.maxMemory() / (1024 * 1024);
         long uptimeSeconds = ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
 
-        List<Category> defaultCategories = categoryRepository.findAll().stream()
-                .filter(c -> c.getUser() == null)
-                .toList();
+        List<Category> defaultCategories = categoryRepository.findByUserIsNull();
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("status", "UP");
@@ -64,9 +63,7 @@ public class AdminController {
         if (!isAdmin()) {
             return ResponseEntity.status(403).body(Map.of("message", "Chỉ Quản trị viên (ADMIN) mới có quyền truy cập"));
         }
-        List<Category> defaults = categoryRepository.findAll().stream()
-                .filter(c -> c.getUser() == null)
-                .toList();
+        List<Category> defaults = categoryRepository.findByUserIsNull();
         return ResponseEntity.ok(defaults);
     }
 
@@ -122,7 +119,12 @@ public class AdminController {
         if (cat == null || cat.getUser() != null) {
             return ResponseEntity.status(404).body(Map.of("message", "Không tìm thấy danh mục mặc định"));
         }
-        categoryRepository.delete(cat);
-        return ResponseEntity.ok(Map.of("message", "Đã xóa danh mục mặc định"));
+        try {
+            categoryRepository.delete(cat);
+            categoryRepository.flush();
+            return ResponseEntity.ok(Map.of("message", "Đã xóa danh mục mặc định"));
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.status(409).body(Map.of("message", "Không thể xóa danh mục mặc định đang được sử dụng trong giao dịch, quy tắc hoặc khoản định kỳ"));
+        }
     }
 }

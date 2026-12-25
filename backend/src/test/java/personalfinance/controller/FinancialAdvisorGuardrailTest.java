@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import personalfinance.entity.User;
 import personalfinance.repository.*;
 import personalfinance.security.CurrentUserService;
+import personalfinance.service.CashflowProtectionService;
 import personalfinance.service.GroqAiService;
 
 import java.text.Normalizer;
@@ -29,6 +30,7 @@ class FinancialAdvisorGuardrailTest {
     @Mock private RecurringTransactionRepository recurringRepository;
     @Mock private CurrentUserService currentUserService;
     @Mock private GroqAiService groqAiService;
+    @Mock private CashflowProtectionService cashflowProtectionService;
 
     @InjectMocks
     private FinancialAdvisorController controller;

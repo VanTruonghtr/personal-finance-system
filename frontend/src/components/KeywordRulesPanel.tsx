@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axiosClient from '../api/axiosClient';
 import { Tag, Plus, Trash2 } from 'lucide-react';
 import { resolveCategoryColor } from '../utils/ledgerColors';
+import { LedgerSelect } from './LedgerSelect';
 
 interface KeywordRulesPanelProps {
   categories: any[];
@@ -69,7 +70,7 @@ export default function KeywordRulesPanel({ categories }: KeywordRulesPanelProps
       </div>
 
       {error && (
-        <div className="p-3 rounded-2xl bg-[#ff3b30]/10 text-[#d70015] text-xs font-medium">{error}</div>
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#B9382C] text-xs font-medium">{error}</div>
       )}
 
       <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-2.5">
@@ -79,21 +80,25 @@ export default function KeywordRulesPanel({ categories }: KeywordRulesPanelProps
           onChange={(e) => setKeyword(e.target.value)}
           placeholder='Từ khóa (VD: Grab, Xăng, Trà sữa...)'
           required
-          className="flex-1 px-4 py-2.5 bg-[#f7f7f5] focus:bg-white border border-black/[0.08] rounded-xl text-sm"
+          className="flex-1 min-h-[42px] px-4 py-2 bg-[#f7f7f5] focus:bg-white border border-black/[0.08] rounded-xl text-sm text-[#141413] focus:outline-none focus:border-[#141413]"
         />
-        <select
-          value={categoryId}
-          onChange={(e) => setCategoryId(Number(e.target.value))}
-          className="px-4 py-2.5 border border-black/[0.09] rounded-xl text-sm bg-white sm:w-56"
-        >
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name} ({c.type === 'INCOME' ? 'Thu' : 'Chi'})</option>
-          ))}
-        </select>
+        <div className="sm:w-56">
+          <LedgerSelect
+            value={String(categoryId || '')}
+            onChange={(v) => setCategoryId(Number(v))}
+            title="Chọn danh mục áp dụng"
+            placeholder="Chọn danh mục..."
+            options={categories.map((c) => ({
+              value: String(c.id),
+              label: `${c.name} (${c.type === 'INCOME' ? 'Thu' : 'Chi'})`,
+              dotColor: resolveCategoryColor(c.name, c.color, c.type),
+            }))}
+          />
+        </div>
         <button
           type="submit"
           disabled={loading}
-          className="px-5 py-2.5 rounded-xl bg-[#141413] hover:bg-[#2a2a28] text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+          className="min-h-[42px] px-5 py-2 rounded-xl bg-[#141413] hover:bg-[#2a2a28] text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" /> Thêm quy tắc
         </button>

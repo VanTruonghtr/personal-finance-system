@@ -125,4 +125,40 @@ class QuickParseServiceTest {
         assertFalse(res.isValid());
         assertNotNull(res.getError());
     }
+
+    @Test
+    void shouldParseVietnameseShorthandDatesRefundsAndPreserveAccentedWords() {
+        // 1tr5 & 35k5 & 1.500k shorthand
+        QuickParseService.QuickParseResult r1 = quickParseService.parse("Mua giày 1tr5 Momo", wallets, categories, rules);
+        assertTrue(r1.isValid());
+        assertEquals(1_500_000.0, r1.getAmount());
+        assertEquals(2L, r1.getWalletId());
+        assertEquals("Mua giày", r1.getDescription());
+
+        QuickParseService.QuickParseResult r2 = quickParseService.parse("Trà sữa 35k5 tiền mặt", wallets, categories, rules);
+        assertTrue(r2.isValid());
+        assertEquals(35_500.0, r2.getAmount());
+
+        QuickParseService.QuickParseResult r3 = quickParseService.parse("Tiền thưởng 1.500k VCB", wallets, categories, rules);
+        assertTrue(r3.isValid());
+        assertEquals("INCOME", r3.getType());
+        assertEquals(1_500_000.0, r3.getAmount());
+
+        // Refund with Shopee keyword stays INCOME (never flipped to EXPENSE)
+        QuickParseService.QuickParseResult r4 = quickParseService.parse("Hoàn tiền Shopee 150k ví Momo", wallets, categories, rules);
+        assertTrue(r4.isValid());
+        assertEquals("INCOME", r4.getType());
+        assertEquals(150_000.0, r4.getAmount());
+
+        // Accented words "tư" (Đầu tư) and "quà" (Mua quà) are NOT stripped as wallet prepositions "từ"/"qua"
+        QuickParseService.QuickParseResult r5 = quickParseService.parse("Mua quà 200k Momo", wallets, categories, rules);
+        assertTrue(r5.isValid());
+        assertEquals("Mua quà", r5.getDescription());
+
+        // Explicit dd/MM date does not hijack amount
+        QuickParseService.QuickParseResult r6 = quickParseService.parse("Ăn lẩu 250000 ngày 12/12", wallets, categories, rules);
+        assertTrue(r6.isValid());
+        assertEquals(250_000.0, r6.getAmount());
+        assertTrue(r6.getTransactionDate().endsWith("-12-12"));
+    }
 }

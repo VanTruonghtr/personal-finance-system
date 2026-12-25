@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import axiosClient from '../api/axiosClient';
 import { Upload, X, FileSpreadsheet, AlertTriangle, CheckCircle2, Download } from 'lucide-react';
 import type { Wallet } from '../types/finance';
+import { LedgerSelect } from './LedgerSelect';
+import { resolveCategoryColor } from '../utils/ledgerColors';
 
 interface CsvImportModalProps {
   isOpen: boolean;
@@ -93,7 +95,8 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
   const [rawRows, setRawRows] = useState<string[][]>([]);
   const [fileName, setFileName] = useState('');
 
-  const [walletId, setWalletId] = useState<number>(wallets[0]?.id || 0);
+  const activeWallets = useMemo(() => wallets.filter((w) => w.status !== 'INACTIVE'), [wallets]);
+  const [walletId, setWalletId] = useState<number>(activeWallets[0]?.id || 0);
   const [dateCol, setDateCol] = useState<number>(0);
   const [descCol, setDescCol] = useState<number>(1);
   const [amountCol, setAmountCol] = useState<number>(2);
@@ -105,6 +108,24 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
   const [error, setError] = useState('');
   const [commitResult, setCommitResult] = useState<any>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!walletId || !activeWallets.some((w) => w.id === walletId)) {
+      setWalletId(activeWallets[0]?.id || 0);
+    }
+  }, [isOpen, activeWallets, walletId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, loading, onClose]);
+
   if (!isOpen) return null;
 
   const resetAll = () => {
@@ -115,7 +136,7 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
     setPreviewRows([]);
     setError('');
     setCommitResult(null);
-    setWalletId(wallets[0]?.id || 0);
+    setWalletId(activeWallets[0]?.id || 0);
   };
 
   const handleClose = () => {
@@ -159,7 +180,7 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
     setDescCol(findCol(['mo ta', 'mô tả', 'noi dung', 'nội dung', 'desc', 'memo', 'diễn giải'], Math.min(1, hdr.length - 1)));
     setAmountCol(findCol(['so tien', 'số tiền', 'amount', 'tien', 'tiền', 'debit', 'credit'], Math.min(2, hdr.length - 1)));
     setTypeCol(findCol(['loai', 'loại', 'type', 'thu/chi'], -1));
-    if (!walletId && wallets[0]) setWalletId(wallets[0].id);
+    if (!walletId && activeWallets[0]) setWalletId(activeWallets[0].id);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,11 +303,20 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
   };
 
   const validNonDupCount = previewRows.filter((r) => r.valid && (!skipDuplicates || !r.duplicate)).length;
-  const duplicateCount = previewRows.filter((r) => r.duplicate).length;
+  const duplicateCount = previewRows.filter((r) => r.valid && r.duplicate).length;
+  const invalidCount = previewRows.filter((r) => !r.valid).length;
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl border border-black/[0.09] max-w-3xl w-full p-6 max-h-[90dvh] flex flex-col overflow-hidden shadow-xl">
+    <div
+      onClick={() => { if (!loading) handleClose(); }}
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl border border-black/[0.09] max-w-3xl w-full p-6 max-h-[90dvh] flex flex-col overflow-hidden shadow-xl"
+      >
         <div className="flex items-center justify-between pb-4 border-b border-black/[0.06] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#141413] text-white flex items-center justify-center">
@@ -340,34 +370,56 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div>
                       <label className="block font-medium text-[#141413] mb-1">Ví áp dụng</label>
-                      <select value={walletId} onChange={(e) => setWalletId(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
-                        {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                      </select>
+                      <LedgerSelect
+                        value={String(walletId)}
+                        onChange={(v) => setWalletId(Number(v))}
+                        title="Chọn ví áp dụng"
+                        compact
+                        options={activeWallets.map((w) => ({ value: String(w.id), label: w.name }))}
+                      />
                     </div>
                     <div>
                       <label className="block font-medium text-[#141413] mb-1">Cột Ngày giao dịch</label>
-                      <select value={dateCol} onChange={(e) => setDateCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
-                        {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
-                      </select>
+                      <LedgerSelect
+                        value={String(dateCol)}
+                        onChange={(v) => setDateCol(Number(v))}
+                        title="Chọn cột ngày"
+                        compact
+                        options={headers.map((h, i) => ({ value: String(i), label: h || `Cột ${i + 1}` }))}
+                      />
                     </div>
                     <div>
                       <label className="block font-medium text-[#141413] mb-1">Cột Mô tả / Diễn giải</label>
-                      <select value={descCol} onChange={(e) => setDescCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
-                        {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
-                      </select>
+                      <LedgerSelect
+                        value={String(descCol)}
+                        onChange={(v) => setDescCol(Number(v))}
+                        title="Chọn cột mô tả"
+                        compact
+                        options={headers.map((h, i) => ({ value: String(i), label: h || `Cột ${i + 1}` }))}
+                      />
                     </div>
                     <div>
                       <label className="block font-medium text-[#141413] mb-1">Cột Số tiền (âm = Chi, dương = Thu)</label>
-                      <select value={amountCol} onChange={(e) => setAmountCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
-                        {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
-                      </select>
+                      <LedgerSelect
+                        value={String(amountCol)}
+                        onChange={(v) => setAmountCol(Number(v))}
+                        title="Chọn cột số tiền"
+                        compact
+                        options={headers.map((h, i) => ({ value: String(i), label: h || `Cột ${i + 1}` }))}
+                      />
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block font-medium text-[#141413] mb-1">Cột Loại giao dịch (Tùy chọn)</label>
-                      <select value={typeCol} onChange={(e) => setTypeCol(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-black/[0.09] bg-white">
-                        <option value={-1}>-- Tự suy luận từ dấu (+/-) số tiền --</option>
-                        {headers.map((h, i) => <option key={i} value={i}>{h || `Cột ${i + 1}`}</option>)}
-                      </select>
+                      <LedgerSelect
+                        value={String(typeCol)}
+                        onChange={(v) => setTypeCol(Number(v))}
+                        title="Chọn cột loại giao dịch"
+                        compact
+                        options={[
+                          { value: '-1', label: 'Tự suy luận từ dấu (+/-) số tiền' },
+                          ...headers.map((h, i) => ({ value: String(i), label: h || `Cột ${i + 1}` })),
+                        ]}
+                      />
                     </div>
                   </div>
                 </div>
@@ -382,8 +434,13 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                   <span className="font-semibold text-[#141413]">Tổng: {previewRows.length} dòng</span>
                   <span className="text-[#1F5F5B] font-semibold">Hợp lệ: {validNonDupCount}</span>
                   {duplicateCount > 0 && (
-                    <span className="inline-flex items-center gap-1 text-[#B9382C] font-semibold">
+                    <span className="inline-flex items-center gap-1 text-[#C4922B] font-semibold">
                       <AlertTriangle className="w-3.5 h-3.5" /> Trùng lặp: {duplicateCount}
+                    </span>
+                  )}
+                  {invalidCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[#B9382C] font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5" /> Lỗi bỏ qua: {invalidCount}
                     </span>
                   )}
                 </div>
@@ -399,36 +456,64 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                     key={row.rowIndex}
                     className={
                       'p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ' +
-                      (row.duplicate ? 'bg-rose-50/60 border-rose-200 opacity-85' : 'bg-white border-black/[0.07]')
+                      (!row.valid
+                        ? 'bg-rose-50/70 border-rose-200 opacity-85'
+                        : row.duplicate
+                        ? 'bg-amber-50/60 border-amber-200 opacity-90'
+                        : 'bg-white border-black/[0.07]')
                     }
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-[#141413] truncate">{row.description}</span>
-                        {row.duplicate && (
+                        <span className="font-semibold text-[#141413] truncate">{row.description || '(Trống mô tả)'}</span>
+                        {!row.valid && (
                           <span className="px-2 py-0.5 rounded-md bg-rose-100 text-[#B9382C] text-[10px] font-bold">
+                            KHÔNG HỢP LỆ
+                          </span>
+                        )}
+                        {row.valid && row.duplicate && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-[#C4922B] text-[10px] font-bold">
                             TRÙNG LẶP
                           </span>
                         )}
                       </div>
                       <div className="text-[11px] text-[#575753] mt-0.5">
-                        {row.date?.slice(0, 10)} {row.duplicateReason ? `• ${row.duplicateReason}` : ''}
+                        {row.date ? String(row.date).slice(0, 10) : '—'}
+                        {!row.valid && row.error ? ` • ${row.error}` : ''}
+                        {row.valid && row.duplicateReason ? ` • ${row.duplicateReason}` : ''}
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <select
-                        value={row.categoryId || 0}
-                        onChange={(e) => updateRowCategory(row.rowIndex, Number(e.target.value))}
-                        className="px-2.5 py-1.5 rounded-lg border border-black/[0.09] bg-[#f7f7f5] text-xs max-w-[140px]"
+                      {row.valid && (row.type === 'INCOME' || row.type === 'EXPENSE') && (
+                        <div className="w-36 sm:w-40">
+                          <LedgerSelect
+                            value={String(row.categoryId || 0)}
+                            onChange={(v) => updateRowCategory(row.rowIndex, Number(v))}
+                            title="Chọn danh mục giao dịch"
+                            compact
+                            subtle
+                            align="right"
+                            options={[
+                              { value: '0', label: 'Chưa phân loại' },
+                              ...categories
+                                .filter((c) => c.type === row.type)
+                                .map((c) => ({
+                                  value: String(c.id),
+                                  label: c.name,
+                                  dotColor: resolveCategoryColor(c.name, c.color, c.type),
+                                })),
+                            ]}
+                          />
+                        </div>
+                      )}
+                      <span
+                        className={
+                          'font-bold tabular-nums min-w-[92px] text-right ' +
+                          (!row.valid ? 'text-[#8a8a84] line-through' : row.type === 'INCOME' ? 'text-[#1F5F5B]' : 'text-[#C25432]')
+                        }
                       >
-                        <option value={0}>Chưa phân loại</option>
-                        {categories.filter((c) => c.type === row.type).map((c) => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                      </select>
-                      <span className={'font-bold tabular-nums min-w-[92px] text-right ' + (row.type === 'INCOME' ? 'text-[#1F5F5B]' : 'text-[#C25432]')}>
-                        {row.type === 'INCOME' ? '+' : '-'}{formatVND(row.amount)}
+                        {!row.valid ? formatVND(row.amount) : `${row.type === 'INCOME' ? '+' : '-'}${formatVND(row.amount)}`}
                       </span>
                     </div>
                   </div>

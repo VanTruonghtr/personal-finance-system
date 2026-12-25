@@ -19,13 +19,14 @@ axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const reqUrl = String(error?.config?.url || '');
-    const isAuthEndpoint = reqUrl.includes('/auth/');
-    if (!isAuthEndpoint && (error.response?.status === 401 || error.response?.status === 403)) {
-      if (!window.location.pathname.includes('/login')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/login';
-      }
+    const status = error?.response?.status;
+    const isPublicAuth = /\/auth\/(login|register|google|forgot-password|reset-password)(\/|$|\?)/.test(reqUrl);
+    const isAdminRoute = /\/admin(\/|$|\?)/.test(reqUrl);
+
+    if (!isPublicAuth && (status === 401 || (status === 403 && !isAdminRoute && !localStorage.getItem('token')))) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.dispatchEvent(new Event('auth:unauthorized'));
     }
     return Promise.reject(error);
   }

@@ -7,18 +7,22 @@ import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import personalfinance.PersonalFinanceBackendApplication;
 import personalfinance.entity.Category;
 import personalfinance.entity.CategoryRule;
 import personalfinance.entity.Transaction;
+import personalfinance.entity.Wallet;
 import personalfinance.repository.CategoryRepository;
 import personalfinance.repository.CategoryRuleRepository;
 import personalfinance.repository.TransactionRepository;
+import personalfinance.repository.WalletRepository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,13 +33,14 @@ public class StatementImportService {
     private final CategoryRuleRepository categoryRuleRepository;
     private final QuickParseService quickParseService;
     private final TransactionService transactionService;
+    private final WalletRepository walletRepository;
 
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ImportRowRequest {
-        private String date; // ISO yyyy-MM-dd or yyyy-MM-ddTHH:mm:ss or dd/MM/yyyy
+        private String date;
         private Double amount;
         private String type; // INCOME | EXPENSE
         private String description;
@@ -89,7 +94,12 @@ public class StatementImportService {
         List<Transaction> existing = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(userId);
         List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
         List<CategoryRule> rules = categoryRuleRepository.findByUserIdOrderByPriorityDescIdDesc(userId);
-        return buildPreview(rows, defaultWalletId, existing, categories, rules);
+        Set<Long> activeWalletIds = walletRepository.findByUserId(userId).stream()
+                .filter(w -> w.getStatus() == null || "ACTIVE".equalsIgnoreCase(w.getStatus()))
+                .map(Wallet::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return buildPreview(rows, defaultWalletId, existing, categories, rules, activeWalletIds);
     }
 
     public ImportPreviewResponse buildPreview(
@@ -98,6 +108,17 @@ public class StatementImportService {
             List<Transaction> existing,
             List<Category> categories,
             List<CategoryRule> rules
+    ) {
+        return buildPreview(rows, defaultWalletId, existing, categories, rules, null);
+    }
+
+    public ImportPreviewResponse buildPreview(
+            List<ImportRowRequest> rows,
+            Long defaultWalletId,
+            List<Transaction> existing,
+            List<Category> categories,
+            List<CategoryRule> rules,
+            Set<Long> activeWalletIds
     ) {
         List<ImportRowPreview> previews = new ArrayList<>();
         Set<String> seenInBatch = new HashSet<>();
@@ -108,8 +129,10 @@ public class StatementImportService {
 
         for (int i = 0; i < rows.size(); i++) {
             ImportRowRequest row = rows.get(i);
+            if (row == null) continue;
+
             Double rawAmt = row.getAmount();
-            if (rawAmt == null || rawAmt == 0) {
+            if (rawAmt == null || !Double.isFinite(rawAmt) || rawAmt == 0) {
                 previews.add(ImportRowPreview.builder()
                         .rowIndex(i)
                         .date(row.getDate())
@@ -122,33 +145,78 @@ public class StatementImportService {
                 continue;
             }
 
-            String type = row.getType();
-            double absAmount = Math.abs(rawAmt);
-            if (type == null || type.isBlank()) {
-                type = rawAmt > 0 ? "INCOME" : "EXPENSE";
-            } else {
-                type = type.trim().toUpperCase(Locale.ROOT);
-                if (!type.equals("INCOME") && !type.equals("EXPENSE") && !type.equals("TRANSFER")) {
-                    type = rawAmt > 0 ? "INCOME" : "EXPENSE";
-                }
+            double absAmount = Math.round(Math.abs(rawAmt) * 100.0) / 100.0;
+            String rawType = row.getType() != null ? row.getType().trim().toUpperCase(Locale.ROOT) : "";
+            if ("TRANSFER".equals(rawType)) {
+                previews.add(ImportRowPreview.builder()
+                        .rowIndex(i)
+                        .date(row.getDate())
+                        .amount(absAmount)
+                        .type("TRANSFER")
+                        .description(row.getDescription())
+                        .valid(false)
+                        .error("Sao kê một ví không hỗ trợ giao dịch Chuyển ví nội bộ")
+                        .build());
+                continue;
             }
 
-            LocalDateTime parsedDate = parseFlexibleDate(row.getDate());
+            String type;
+            if ("INCOME".equals(rawType) || "EXPENSE".equals(rawType)) {
+                type = rawType;
+            } else {
+                type = rawAmt > 0 ? "INCOME" : "EXPENSE";
+            }
+
+            Long resolvedWalletId = row.getWalletId() != null ? row.getWalletId() : defaultWalletId;
+            if (resolvedWalletId == null || (activeWalletIds != null && !activeWalletIds.contains(resolvedWalletId))) {
+                previews.add(ImportRowPreview.builder()
+                        .rowIndex(i)
+                        .date(row.getDate())
+                        .amount(absAmount)
+                        .type(type)
+                        .description(row.getDescription())
+                        .walletId(resolvedWalletId)
+                        .valid(false)
+                        .error("Ví đích không tồn tại hoặc đang ngừng sử dụng")
+                        .build());
+                continue;
+            }
+
+            LocalDateTime parsedDate = parseFlexibleDateOrNull(row.getDate());
+            if (parsedDate == null) {
+                previews.add(ImportRowPreview.builder()
+                        .rowIndex(i)
+                        .date(row.getDate())
+                        .amount(absAmount)
+                        .type(type)
+                        .description(row.getDescription())
+                        .walletId(resolvedWalletId)
+                        .valid(false)
+                        .error("Định dạng ngày giao dịch không hợp lệ")
+                        .build());
+                continue;
+            }
+
             String desc = row.getDescription() != null ? row.getDescription().trim() : "";
 
             Category matchedCat = null;
             if (row.getCategoryId() != null && row.getCategoryId() > 0 && categories != null) {
+                String finalType = type;
                 matchedCat = categories.stream()
-                        .filter(c -> c.getId().equals(row.getCategoryId()))
-                        .findFirst().orElse(null);
+                        .filter(c -> c.getId().equals(row.getCategoryId())
+                                && (c.getType() == null || c.getType().equalsIgnoreCase(finalType)))
+                        .findFirst()
+                        .orElse(null);
             }
             if (matchedCat == null) {
                 matchedCat = quickParseService.matchCategoryOnly(desc, type, categories, rules);
             }
 
-            String duplicateReason = findDuplicateInExisting(parsedDate, absAmount, type, desc, existing);
+            String duplicateReason = findDuplicateInExisting(parsedDate, absAmount, type, desc, resolvedWalletId, existing);
 
-            String batchKey = parsedDate.toLocalDate() + "|" + Math.round(absAmount) + "|" + type + "|" + QuickParseService.normalize(desc);
+            boolean hasExplicitTime = row.getDate() != null && row.getDate().contains(":");
+            String dateKey = hasExplicitTime ? parsedDate.truncatedTo(ChronoUnit.MINUTES).toString() : parsedDate.toLocalDate().toString();
+            String batchKey = resolvedWalletId + "|" + dateKey + "|" + Math.round(absAmount) + "|" + type + "|" + QuickParseService.normalize(desc);
             if (duplicateReason == null && !seenInBatch.add(batchKey)) {
                 duplicateReason = "Trùng lặp với dòng trước trong cùng tệp sao kê";
             }
@@ -163,7 +231,7 @@ public class StatementImportService {
                     .amount(absAmount)
                     .type(type)
                     .description(desc.isEmpty() ? "Giao dịch sao kê" : desc)
-                    .walletId(row.getWalletId() != null ? row.getWalletId() : defaultWalletId)
+                    .walletId(resolvedWalletId)
                     .categoryId(matchedCat != null ? matchedCat.getId() : null)
                     .categoryName(matchedCat != null ? matchedCat.getName() : null)
                     .categoryColor(matchedCat != null ? matchedCat.getColor() : null)
@@ -222,17 +290,28 @@ public class StatementImportService {
                 .importedCount(imported)
                 .skippedDuplicates(skippedDup)
                 .skippedInvalid(skippedInv)
-                .totalImportedAmount(totalAmt)
+                .totalImportedAmount(Math.round(totalAmt * 100.0) / 100.0)
                 .build();
     }
 
-    private String findDuplicateInExisting(LocalDateTime date, double amount, String type, String desc, List<Transaction> existing) {
+    private String findDuplicateInExisting(
+            LocalDateTime date,
+            double amount,
+            String type,
+            String desc,
+            Long walletId,
+            List<Transaction> existing
+    ) {
         if (existing == null || existing.isEmpty()) return null;
         String normDesc = QuickParseService.normalize(desc);
         LocalDate targetDay = date.toLocalDate();
 
         for (Transaction tx : existing) {
             if (tx.getAmount() == null || tx.getTransactionDate() == null) continue;
+            if (walletId != null && tx.getWallet() != null && tx.getWallet().getId() != null
+                    && !tx.getWallet().getId().equals(walletId)) {
+                continue;
+            }
             if (Math.abs(tx.getAmount() - amount) > 0.5) continue;
             if (tx.getType() != null && !tx.getType().equalsIgnoreCase(type)) continue;
 
@@ -240,22 +319,31 @@ public class StatementImportService {
             if (dayDiff > 1) continue;
 
             String existingDesc = QuickParseService.normalize(tx.getDescription());
-            if (dayDiff == 0 && (normDesc.isEmpty() || existingDesc.isEmpty() || existingDesc.equals(normDesc) || existingDesc.contains(normDesc) || normDesc.contains(existingDesc))) {
+            boolean exactMatch = !normDesc.isEmpty() && normDesc.equals(existingDesc);
+            boolean bothEmptySameDay = dayDiff == 0 && normDesc.isEmpty() && existingDesc.isEmpty();
+            boolean longSubstringSameDay = dayDiff == 0
+                    && Math.min(normDesc.length(), existingDesc.length()) >= 6
+                    && (existingDesc.contains(normDesc) || normDesc.contains(existingDesc));
+
+            if (dayDiff == 0 && (exactMatch || bothEmptySameDay || longSubstringSameDay)) {
                 return "Đã tồn tại giao dịch cùng ngày & số tiền (ID #" + tx.getId() + ")";
             }
-            if (dayDiff == 1 && !normDesc.isEmpty() && existingDesc.equals(normDesc)) {
+            if (dayDiff == 1 && exactMatch) {
                 return "Trùng mô tả & số tiền với giao dịch gần ngày (ID #" + tx.getId() + ")";
             }
         }
         return null;
     }
 
-    public static LocalDateTime parseFlexibleDate(String raw) {
-        if (raw == null || raw.isBlank()) return LocalDateTime.now();
+    public static LocalDateTime parseFlexibleDateOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return LocalDateTime.now(PersonalFinanceBackendApplication.VN_ZONE);
+        }
         String s = raw.trim().replace("\"", "").replace(",", " ").replaceAll("\\s+", " ");
         try {
             return LocalDateTime.parse(s);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         List<DateTimeFormatter> dtFormats = List.of(
                 DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
@@ -268,19 +356,29 @@ public class StatementImportService {
                 DateTimeFormatter.ofPattern("H:mm:ss d-M-yyyy")
         );
         for (DateTimeFormatter f : dtFormats) {
-            try { return LocalDateTime.parse(s, f); } catch (Exception ignored) {}
+            try {
+                return LocalDateTime.parse(s, f);
+            } catch (Exception ignored) {
+            }
         }
 
         List<DateTimeFormatter> dFormats = List.of(
                 DateTimeFormatter.ofPattern("yyyy-MM-dd"),
                 DateTimeFormatter.ofPattern("d/M/yyyy"),
                 DateTimeFormatter.ofPattern("d-M-yyyy"),
-                DateTimeFormatter.ofPattern("M/d/yyyy"),
                 DateTimeFormatter.ofPattern("yyyy/M/d")
         );
         for (DateTimeFormatter f : dFormats) {
-            try { return LocalDate.parse(s, f).atTime(12, 0); } catch (Exception ignored) {}
+            try {
+                return LocalDate.parse(s, f).atTime(12, 0);
+            } catch (Exception ignored) {
+            }
         }
-        return LocalDateTime.now();
+        return null;
+    }
+
+    public static LocalDateTime parseFlexibleDate(String raw) {
+        LocalDateTime parsed = parseFlexibleDateOrNull(raw);
+        return parsed != null ? parsed : LocalDateTime.now(PersonalFinanceBackendApplication.VN_ZONE);
     }
 }

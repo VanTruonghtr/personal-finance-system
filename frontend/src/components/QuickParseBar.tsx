@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import axiosClient from '../api/axiosClient';
 import { Zap, Check, Wallet as WalletIcon, Tag, ArrowRight, Calendar } from 'lucide-react';
 import type { Wallet } from '../types/finance';
+import { LedgerSelect } from './LedgerSelect';
+import { resolveCategoryColor } from '../utils/ledgerColors';
 
 interface QuickParseBarProps {
   wallets: Wallet[];
@@ -73,15 +75,23 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
       setOverrideCategoryId('');
       return;
     }
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
         const res = await axiosClient.post('/transactions/quick-parse/preview', { text: trimmed });
-        setPreview(res.data);
+        if (!cancelled) {
+          setPreview(res.data);
+        }
       } catch {
-        setPreview(null);
+        if (!cancelled) {
+          setPreview(null);
+        }
       }
     }, 240);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [text]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -192,35 +202,40 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
                 </span>
               )}
 
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-black/[0.09]">
-                <WalletIcon className="w-3 h-3 text-[#575753]" />
-                <select
-                  value={overrideWalletId || preview.walletId || ''}
-                  onChange={(e) => setOverrideWalletId(Number(e.target.value))}
-                  className="bg-transparent text-xs font-medium text-[#141413] focus:outline-none cursor-pointer"
-                >
-                  {wallets.map((w) => (
-                    <option key={w.id} value={w.id}>{w.name}</option>
-                  ))}
-                </select>
-              </div>
+              <LedgerSelect
+                value={String(overrideWalletId || preview.walletId || '')}
+                onChange={(v) => setOverrideWalletId(Number(v))}
+                title="Chọn ví ghi nhận"
+                compact
+                icon={<WalletIcon className="w-3 h-3 text-[#575753]" />}
+                options={wallets
+                  .filter((w) => w.status !== 'INACTIVE' || w.id === preview.walletId)
+                  .map((w) => ({
+                    value: String(w.id),
+                    label: w.name,
+                  }))}
+              />
 
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-black/[0.09]">
-                <Tag className="w-3 h-3 text-[#575753]" />
-                <select
-                  value={overrideCategoryId || preview.categoryId || ''}
-                  onChange={(e) => setOverrideCategoryId(Number(e.target.value))}
-                  className="bg-transparent text-xs font-medium text-[#141413] focus:outline-none cursor-pointer"
-                >
-                  <option value="">Chưa phân loại</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
+              <LedgerSelect
+                value={String(overrideCategoryId || preview.categoryId || '')}
+                onChange={(v) => setOverrideCategoryId(v ? Number(v) : '')}
+                title="Chọn danh mục"
+                compact
+                icon={<Tag className="w-3 h-3 text-[#575753]" />}
+                options={[
+                  { value: '', label: 'Chưa phân loại' },
+                  ...categories
+                    .filter((c) => !preview.type || c.type === preview.type)
+                    .map((c) => ({
+                      value: String(c.id),
+                      label: c.name,
+                      dotColor: resolveCategoryColor(c.name, c.color, c.type),
+                    })),
+                ]}
+              />
 
               {preview.matchedRule && (
-                <span className="text-[11px] text-[#0f766e] font-medium">
+                <span className="text-[11px] text-[#1F5F5B] font-medium">
                   ({preview.matchedRule})
                 </span>
               )}
@@ -230,7 +245,7 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
       )}
 
       {feedback && (
-        <div className={'mt-2.5 px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 ' + (feedback.ok ? 'bg-emerald-50 text-[#0f766e]' : 'bg-rose-50 text-[#b91c1c]')}>
+        <div className={'mt-2.5 px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 ' + (feedback.ok ? 'bg-emerald-50 text-[#1F5F5B]' : 'bg-rose-50 text-[#B9382C]')}>
           {feedback.ok && <Check className="w-3.5 h-3.5 shrink-0" />}
           <span>{feedback.msg}</span>
         </div>

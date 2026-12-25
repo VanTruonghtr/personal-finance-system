@@ -62,4 +62,38 @@ class TransactionServiceTest {
         verify(walletRepository).save(cash);
         verify(transactionRepository).delete(expense);
     }
+
+    @Test
+    void shouldRejectNegativeNaNOrInactiveWalletTransactions() {
+        User user = User.builder().id(1L).email("test@uit.edu.vn").build();
+        Wallet inactive = Wallet.builder().id(10L).name("Ví cũ").balance(500_000.0).status("INACTIVE").user(user).build();
+        when(walletRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(inactive));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                transactionService.createTransaction(10L, null, null, "EXPENSE", -50_000.0, "Âm tiền", 1L));
+        assertThrows(IllegalArgumentException.class, () ->
+                transactionService.createTransaction(10L, null, null, "EXPENSE", Double.NaN, "NaN", 1L));
+        assertThrows(IllegalArgumentException.class, () ->
+                transactionService.createTransaction(10L, null, null, "EXPENSE", 50_000.0, "Ví khóa", 1L));
+    }
+
+    @Test
+    void shouldAccuratelyUpdateWhenConvertingExpenseToTransferOnSameSourceWallet() {
+        Wallet vcb = Wallet.builder().id(10L).name("VCB").balance(4_000_000.0).status("ACTIVE").build();
+        Wallet momo = Wallet.builder().id(20L).name("Momo").balance(200_000.0).status("ACTIVE").build();
+        Transaction oldExpense = Transaction.builder()
+                .id(77L).type("EXPENSE").amount(1_000_000.0).wallet(vcb).description("Chi cũ").build();
+
+        when(transactionRepository.findByIdAndUserId(77L, 1L)).thenReturn(Optional.of(oldExpense));
+        when(walletRepository.findByIdAndUserId(20L, 1L)).thenReturn(Optional.of(momo));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Revert 1M expense on VCB (4M -> 5M), then transfer 1.5M VCB -> Momo (VCB 3.5M, Momo 1.7M)
+        Transaction updated = transactionService.updateTransaction(77L, 10L, 20L, null, "TRANSFER", 1_500_000.0, "Chuyển sang Momo", 1L);
+
+        assertEquals("TRANSFER", updated.getType());
+        assertNull(updated.getCategory());
+        assertEquals(3_500_000.0, vcb.getBalance());
+        assertEquals(1_700_000.0, momo.getBalance());
+    }
 }

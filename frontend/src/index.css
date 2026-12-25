@@ -266,7 +266,7 @@ div[class*="fixed"][class*="inset-0"][class*="bg-black"] {
   animation: ledgerBackdropIn 0.16s ease-out both;
 }
 
-div[class*="fixed"][class*="inset-0"][class*="bg-black"] > div {
+div[class*="fixed"][class*="inset-0"][class*="bg-black"] > div:not(.sheet-slide-up) {
   border-radius: 14px !important;
   border: 1px solid var(--ledger-border);
   box-shadow: var(--ledger-shadow-lg) !important;
@@ -381,7 +381,7 @@ table th {
     padding: 0 !important;
   }
 
-  div[class*="fixed"][class*="inset-0"][class*="bg-black"] > div {
+  div[class*="fixed"][class*="inset-0"][class*="bg-black"] > div:not(.sheet-slide-up) {
     border-radius: 20px 20px 0 0 !important;
     max-width: 100% !important;
     width: 100% !important;

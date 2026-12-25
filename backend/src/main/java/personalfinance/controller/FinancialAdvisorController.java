@@ -4,9 +4,11 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import personalfinance.PersonalFinanceBackendApplication;
 import personalfinance.entity.*;
 import personalfinance.repository.*;
 import personalfinance.security.CurrentUserService;
+import personalfinance.service.CashflowProtectionService;
 import personalfinance.service.GroqAiService;
 
 import java.text.Normalizer;
@@ -30,6 +32,7 @@ public class FinancialAdvisorController {
     private final RecurringTransactionRepository recurringRepository;
     private final CurrentUserService currentUserService;
     private final GroqAiService groqAiService;
+    private final CashflowProtectionService cashflowProtectionService;
 
     static final String OFF_TOPIC_REFUSAL_MESSAGE =
             "Xin lỗi, tôi là **Trợ lý Tài chính HTR FinMind** nên chỉ hỗ trợ các câu hỏi liên quan đến **chi tiêu, thu nhập, ngân sách, ví tiền, mục tiêu tiết kiệm và phân tích tài chính cá nhân**.\n\n"
@@ -64,7 +67,9 @@ public class FinancialAdvisorController {
             "chuyen khoan", "chuyen vi", "finmind", "nhap nhanh", "quick parse",
             "thang", "tuan", "quy", "nam", "bao nhieu", "con du", "con lai",
             "lon nhat", "nhieu nhat", "so sanh", "trung binh", "tong",
-            "vnd", "trieu", "ngan", "nghin"
+            "vnd", "trieu", "ngan", "nghin",
+            "bao ve dong tien", "vuot han muc", "qua han muc", "dong bang",
+            "bu tru", "tai phan bo", "de xuat", "thang sau"
     );
 
     private static final List<String> GREETING_KEYWORDS = List.of(
@@ -98,10 +103,13 @@ public class FinancialAdvisorController {
         }
         String padded = " " + cleanNorm + " ";
 
-        boolean hasCoreFinance = CORE_FINANCE_HINTS.stream().anyMatch(k -> containsPhrase(padded, k));
         boolean hasExplicitOffTopic = OFF_TOPIC_HINTS.stream().anyMatch(k -> containsPhrase(padded, k));
-        if (hasExplicitOffTopic && !hasCoreFinance) {
+        if (hasExplicitOffTopic) {
             return false;
+        }
+        boolean hasCoreFinance = CORE_FINANCE_HINTS.stream().anyMatch(k -> containsPhrase(padded, k));
+        if (hasCoreFinance) {
+            return true;
         }
 
         if (GREETING_KEYWORDS.stream().anyMatch(k -> containsPhrase(padded, k))) {
@@ -138,7 +146,7 @@ public class FinancialAdvisorController {
             } catch (Exception ignored) {
             }
         }
-        return YearMonth.now();
+        return YearMonth.now(PersonalFinanceBackendApplication.VN_ZONE);
     }
 
     @GetMapping("/analyze")
@@ -149,18 +157,32 @@ public class FinancialAdvisorController {
         List<Transaction> allTx = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(userId);
         List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
         List<SavingsGoal> goals = goalRepository.findByUserId(userId);
+        List<RecurringTransaction> recurrings = recurringRepository.findByUserId(userId);
 
         YearMonth targetYm = parseTargetYearMonth(month);
         String targetYmStr = targetYm.format(DateTimeFormatter.ofPattern("yyyy-MM"));
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(PersonalFinanceBackendApplication.VN_ZONE);
+        YearMonth currentRealYm = YearMonth.from(today);
         int daysInMonth = targetYm.lengthOfMonth();
-        int dayPassed = targetYm.equals(YearMonth.now()) ? Math.max(1, today.getDayOfMonth()) : daysInMonth;
-        int daysRemaining = Math.max(0, daysInMonth - dayPassed);
+        int dayPassed;
+        int daysRemaining;
+        if (targetYm.isBefore(currentRealYm)) {
+            dayPassed = daysInMonth;
+            daysRemaining = 0;
+        } else if (targetYm.isAfter(currentRealYm)) {
+            dayPassed = 1;
+            daysRemaining = daysInMonth;
+        } else {
+            dayPassed = Math.max(1, today.getDayOfMonth());
+            daysRemaining = Math.max(1, daysInMonth - dayPassed + 1);
+        }
         double timeElapsedPct = Math.round((dayPassed * 1000.0) / daysInMonth) / 10.0;
 
+        boolean filterAll = month == null || month.isBlank() || "ALL".equalsIgnoreCase(month);
         List<Transaction> txs = new ArrayList<>();
         for (Transaction t : allTx) {
-            if ("ALL".equalsIgnoreCase(month) || (t.getTransactionDate() != null && t.getTransactionDate().toString().startsWith(month))) {
+            if (t.getTransactionDate() == null) continue;
+            if (filterAll || YearMonth.from(t.getTransactionDate()).equals(targetYm)) {
                 txs.add(t);
             }
         }
@@ -192,7 +214,7 @@ public class FinancialAdvisorController {
 
         for (Transaction t : allTx) {
             if ("EXPENSE".equalsIgnoreCase(t.getType()) && t.getTransactionDate() != null
-                    && t.getTransactionDate().toString().startsWith(targetYmStr)) {
+                    && YearMonth.from(t.getTransactionDate()).equals(targetYm)) {
                 double amt = t.getAmount() != null ? t.getAmount() : 0.0;
                 monthTotalExpense += amt;
                 if (t.getCategory() != null) {
@@ -242,7 +264,7 @@ public class FinancialAdvisorController {
         double effectiveSpent = (currentUser.getMonthlyBudgetLimit() != null && currentUser.getMonthlyBudgetLimit() > 0)
                 ? monthTotalExpense : budgetedSpent;
         double safeToSpendPerDay = (daysRemaining > 0 && effectiveBudget > effectiveSpent)
-                ? (effectiveBudget - effectiveSpent) / daysRemaining
+                ? Math.floor((effectiveBudget - effectiveSpent) / daysRemaining)
                 : 0.0;
 
         int healthScore = 50;
@@ -306,6 +328,16 @@ public class FinancialAdvisorController {
             insights.add(m3);
         }
 
+        CashflowProtectionService.CashflowProtectionPlan protectionPlan = cashflowProtectionService.buildProtectionPlan(
+                targetYm,
+                today,
+                wallets,
+                allTx,
+                categories,
+                recurrings,
+                currentUser.getMonthlyBudgetLimit() != null ? currentUser.getMonthlyBudgetLimit() : 0.0
+        );
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("healthScore", healthScore);
         result.put("healthLabel", healthLabel);
@@ -323,6 +355,7 @@ public class FinancialAdvisorController {
         result.put("monthTotalExpense", monthTotalExpense);
         result.put("groqConfigured", groqAiService.isConfigured());
         result.put("insights", insights);
+        result.put("cashflowProtection", protectionPlan);
         return ResponseEntity.ok(result);
     }
 
@@ -340,8 +373,14 @@ public class FinancialAdvisorController {
         Long userId = currentUser.getId();
 
         String rawQuestion = req.getQuestion() != null ? req.getQuestion().trim() : "";
+        if (rawQuestion.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập câu hỏi cần tư vấn tài chính"));
+        }
+        if (rawQuestion.length() > 1000) {
+            rawQuestion = rawQuestion.substring(0, 1000);
+        }
         String q = normalizeText(rawQuestion);
-        if (!rawQuestion.isEmpty() && !isWithinFinanceScope(q, req.getHistory())) {
+        if (!isWithinFinanceScope(q, req.getHistory())) {
             Map<String, Object> blocked = new LinkedHashMap<>();
             blocked.put("answer", OFF_TOPIC_REFUSAL_MESSAGE);
             blocked.put("provider", "guardrail");
@@ -361,10 +400,21 @@ public class FinancialAdvisorController {
 
         YearMonth targetYm = parseTargetYearMonth(monthParam);
         String targetYmStr = targetYm.format(DateTimeFormatter.ofPattern("yyyy-MM"));
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(PersonalFinanceBackendApplication.VN_ZONE);
+        YearMonth currentRealYm = YearMonth.from(today);
         int daysInMonth = targetYm.lengthOfMonth();
-        int dayPassed = targetYm.equals(YearMonth.now()) ? Math.max(1, today.getDayOfMonth()) : daysInMonth;
-        int daysRemaining = Math.max(0, daysInMonth - dayPassed);
+        int dayPassed;
+        int daysRemaining;
+        if (targetYm.isBefore(currentRealYm)) {
+            dayPassed = daysInMonth;
+            daysRemaining = 0;
+        } else if (targetYm.isAfter(currentRealYm)) {
+            dayPassed = 1;
+            daysRemaining = daysInMonth;
+        } else {
+            dayPassed = Math.max(1, today.getDayOfMonth());
+            daysRemaining = Math.max(1, daysInMonth - dayPassed + 1);
+        }
         double timeElapsedPct = (dayPassed * 100.0) / daysInMonth;
 
         double totalBalance = wallets.stream()
@@ -393,7 +443,8 @@ public class FinancialAdvisorController {
             String ymStr = dStr.length() >= 7 ? dStr.substring(0, 7) : "";
             String cName = t.getCategory() != null ? t.getCategory().getName() : "Khác";
 
-            if ("ALL".equalsIgnoreCase(monthParam) || dStr.startsWith(monthParam)) {
+            boolean filterAllAsk = monthParam == null || monthParam.isBlank() || "ALL".equalsIgnoreCase(monthParam);
+            if (filterAllAsk || ymStr.equals(targetYmStr)) {
                 if ("INCOME".equalsIgnoreCase(t.getType())) periodIncome += amt;
                 else if ("EXPENSE".equalsIgnoreCase(t.getType())) {
                     periodExpense += amt;
@@ -457,7 +508,7 @@ public class FinancialAdvisorController {
         double effectiveSpent = (currentUser.getMonthlyBudgetLimit() != null && currentUser.getMonthlyBudgetLimit() > 0)
                 ? monthExpense : budgetedSpent;
         double overallSafeDaily = (daysRemaining > 0 && effectiveBudget > effectiveSpent)
-                ? (effectiveBudget - effectiveSpent) / daysRemaining : 0.0;
+                ? Math.floor((effectiveBudget - effectiveSpent) / daysRemaining) : 0.0;
 
         List<String> anomalyList = new ArrayList<>();
         for (Map.Entry<String, Double> entry : monthCatExpense.entrySet()) {
@@ -479,11 +530,22 @@ public class FinancialAdvisorController {
         double projectedMonthExpense = dailyRunRate * daysInMonth;
         double projectedEndBalance = monthIncome - projectedMonthExpense;
 
+        CashflowProtectionService.CashflowProtectionPlan protectionPlan = cashflowProtectionService.buildProtectionPlan(
+                targetYm,
+                today,
+                wallets,
+                allTx,
+                categories,
+                recurrings,
+                currentUser.getMonthlyBudgetLimit() != null ? currentUser.getMonthlyBudgetLimit() : 0.0
+        );
+
         String systemPrompt = buildFinancialSystemPrompt(
                 userName, today, monthParam, targetYmStr, dayPassed, daysInMonth, daysRemaining, timeElapsedPct,
                 totalBalance, wallets, periodIncome, periodExpense, monthIncome, monthExpense,
                 effectiveBudget, overallSafeDaily, dailyRunRate, projectedMonthExpense, projectedEndBalance,
-                sortedPeriodCats, burnRateDetails, anomalyList, goals, recurrings, allTx, avgMonthlySaving
+                sortedPeriodCats, burnRateDetails, anomalyList, goals, recurrings, allTx, avgMonthlySaving,
+                protectionPlan
         );
 
         GroqAiService.AiReply groqReply = groqAiService.chat(systemPrompt, req.getHistory(), rawQuestion);
@@ -499,7 +561,8 @@ public class FinancialAdvisorController {
                 rawQuestion, q, userName, monthParam, targetYmStr, dayPassed, daysInMonth, daysRemaining, timeElapsedPct,
                 totalBalance, wallets, periodIncome, periodExpense, monthIncome, monthExpense,
                 effectiveBudget, effectiveSpent, overallSafeDaily, dailyRunRate, projectedMonthExpense, projectedEndBalance,
-                sortedPeriodCats, burnRateDetails, anomalyList, goals, recurrings, allTx, avgMonthlySaving
+                sortedPeriodCats, burnRateDetails, anomalyList, goals, recurrings, allTx, avgMonthlySaving,
+                protectionPlan
         );
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -521,7 +584,8 @@ public class FinancialAdvisorController {
             double projectedMonthExpense, double projectedEndBalance,
             List<Map.Entry<String, Double>> sortedPeriodCats, List<String> burnRateDetails,
             List<String> anomalyList, List<SavingsGoal> goals, List<RecurringTransaction> recurrings,
-            List<Transaction> allTx, double avgMonthlySaving
+            List<Transaction> allTx, double avgMonthlySaving,
+            CashflowProtectionService.CashflowProtectionPlan protectionPlan
     ) {
         StringBuilder sb = new StringBuilder();
         sb.append("Bạn là Trợ lý Tài chính Cá nhân thông minh của hệ thống HTR FinMind.\n");
@@ -533,7 +597,8 @@ public class FinancialAdvisorController {
         sb.append("- Trả lời hoàn toàn bằng tiếng Việt tự nhiên, thân thiện, sắc bén và đi thẳng vào câu hỏi của người dùng.\n");
         sb.append("- TUYỆT ĐỐI chỉ sử dụng số liệu thật trong dữ liệu dưới đây; không tự bịa con số. Nếu thiếu dữ liệu hãy nói rõ.\n");
         sb.append("- Trình bày gọn gàng bằng Markdown (**in đậm** con số quan trọng, gạch đầu dòng ngắn gọn), không lặp lại nguyên báo cáo dài nếu người dùng chỉ hỏi 1 câu ngắn.\n");
-        sb.append("- Nếu người dùng hỏi lời khuyên (mua sắm, cắt giảm, lập kế hoạch, tiết kiệm, đầu tư), hãy tính toán cụ thể dựa trên số dư, thu nhập, chi tiêu, mục tiêu và hạn mức thực tế rồi đưa ra khuyến nghị rõ ràng.\n\n");
+        sb.append("- Nếu người dùng hỏi lời khuyên (mua sắm, cắt giảm, lập kế hoạch, tiết kiệm, đầu tư), hãy tính toán cụ thể dựa trên số dư, thu nhập, chi tiêu, mục tiêu và hạn mức thực tế rồi đưa ra khuyến nghị rõ ràng.\n");
+        sb.append("- Khi người dùng nhắc tới vượt hạn mức, quá hạn mức hoặc bảo vệ dòng tiền, hãy luôn chia rõ 2 phần hành động cụ thể dựa trên mục 9 dưới đây: (1) Ứng phó ngay trong tháng này và (2) Phòng ngừa cho tháng sau kèm con số điều chỉnh hạn mức.\n\n");
 
         sb.append("=== HỒ SƠ TÀI CHÍNH THỜI GIAN THỰC ===\n");
         sb.append("Người dùng: ").append(userName).append(" | Hôm nay: ").append(today).append("\n");
@@ -610,6 +675,8 @@ public class FinancialAdvisorController {
                     t.getDescription() != null ? t.getDescription() : "-"));
         }
 
+        sb.append(cashflowProtectionService.formatForAiPrompt(protectionPlan));
+
         return sb.toString();
     }
 
@@ -622,13 +689,18 @@ public class FinancialAdvisorController {
             double dailyRunRate, double projectedMonthExpense, double projectedEndBalance,
             List<Map.Entry<String, Double>> sortedPeriodCats, List<String> burnRateDetails,
             List<String> anomalyList, List<SavingsGoal> goals, List<RecurringTransaction> recurrings,
-            List<Transaction> allTx, double avgMonthlySaving
+            List<Transaction> allTx, double avgMonthlySaving,
+            CashflowProtectionService.CashflowProtectionPlan protectionPlan
     ) {
         StringBuilder reply = new StringBuilder();
 
         if (q.matches("^(xin chao|chao|hello|hi|hey|alo|chao ban|chao ai).*") && q.length() <= 30) {
             return "Chào **" + userName + "**! Mình đã nắm toàn bộ số liệu ví (**" + formatVND(totalBalance)
                     + "**), thu chi tháng **" + targetYmStr + "** và mục tiêu tiết kiệm của bạn. Bạn muốn mình kiểm tra giao dịch gần nhất, tính hạn mức an toàn mỗi ngày, hay tư vấn kế hoạch mua sắm/tiết kiệm?";
+        }
+
+        if (containsAny(q, "bao ve dong tien", "vuot han muc", "qua han muc", "chong vuot", "cuu dong tien", "tai phan bo", "bu tru", "han muc thang sau", "de xuat han muc")) {
+            return cashflowProtectionService.formatForLocalFallback(protectionPlan);
         }
 
         Double mentionedAmt = extractMentionedAmount(rawQuestion);

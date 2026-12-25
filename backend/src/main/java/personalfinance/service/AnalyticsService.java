@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import personalfinance.PersonalFinanceBackendApplication;
 import personalfinance.entity.Category;
 import personalfinance.entity.Transaction;
 import personalfinance.entity.User;
@@ -106,7 +107,7 @@ public class AnalyticsService {
 
     public AnalyticsOverview getOverviewForUser(User user, String monthParam) {
         YearMonth targetYm = resolveTargetYearMonth(monthParam);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(PersonalFinanceBackendApplication.VN_ZONE);
         List<Transaction> transactions = transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(user.getId());
         List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(user.getId()));
         double userOverallBudget = user.getMonthlyBudgetLimit() != null ? user.getMonthlyBudgetLimit() : 0.0;
@@ -126,18 +127,22 @@ public class AnalyticsService {
         int daysInMonth = targetYm.lengthOfMonth();
         YearMonth currentYm = YearMonth.from(referenceToday);
         int daysElapsed;
+        int daysRemaining;
         if (targetYm.isBefore(currentYm)) {
             daysElapsed = daysInMonth;
+            daysRemaining = 0;
         } else if (targetYm.isAfter(currentYm)) {
             daysElapsed = 1;
+            daysRemaining = daysInMonth;
         } else {
             daysElapsed = Math.max(1, referenceToday.getDayOfMonth());
+            daysRemaining = Math.max(1, daysInMonth - daysElapsed + 1);
         }
-        int daysRemaining = Math.max(1, daysInMonth - daysElapsed + 1);
         double timeElapsedPct = round1((daysElapsed * 100.0) / daysInMonth);
 
         YearMonth prevYm = targetYm.minusMonths(1);
         Set<YearMonth> last3Months = Set.of(targetYm.minusMonths(1), targetYm.minusMonths(2), targetYm.minusMonths(3));
+        Set<YearMonth> activeLast3Months = new HashSet<>();
 
         double totalIncome = 0.0;
         double totalExpense = 0.0;
@@ -179,6 +184,7 @@ public class AnalyticsService {
             }
 
             if (isExpense && last3Months.contains(txYm)) {
+                activeLast3Months.add(txYm);
                 sum3MonthExpense += amt;
                 if (tx.getCategory() != null && tx.getCategory().getId() != null) {
                     last3SpentByCat.merge(tx.getCategory().getId(), amt, Double::sum);
@@ -193,7 +199,7 @@ public class AnalyticsService {
         double overallBudgetLimit = userOverallBudget > 0 ? userOverallBudget : sumCategoryBudgets;
 
         double budgetRemaining = Math.max(0.0, overallBudgetLimit - totalExpense);
-        double safeToSpendPerDay = overallBudgetLimit > 0 ? Math.floor(budgetRemaining / daysRemaining) : 0.0;
+        double safeToSpendPerDay = (overallBudgetLimit > 0 && daysRemaining > 0) ? Math.floor(budgetRemaining / daysRemaining) : 0.0;
         double overallSpentPct = overallBudgetLimit > 0 ? round1((totalExpense * 100.0) / overallBudgetLimit) : 0.0;
         double overallBurnRateRatio = (overallBudgetLimit > 0 && timeElapsedPct > 0) ? round2(overallSpentPct / timeElapsedPct) : 0.0;
 
@@ -222,7 +228,7 @@ public class AnalyticsService {
             double limit = c.getBudgetLimit();
             double spent = curSpentByCat.getOrDefault(c.getId(), 0.0);
             double rem = Math.max(0.0, limit - spent);
-            double safeDay = Math.floor(rem / daysRemaining);
+            double safeDay = daysRemaining > 0 ? Math.floor(rem / daysRemaining) : 0.0;
             double sPct = round1((spent * 100.0) / limit);
             double ratio = timeElapsedPct > 0 ? round2(sPct / timeElapsedPct) : 0.0;
 
@@ -263,11 +269,12 @@ public class AnalyticsService {
         allCatIds.addAll(curSpentByCat.keySet());
         allCatIds.addAll(prevSpentByCat.keySet());
 
+        int histDivisor = Math.max(1, activeLast3Months.size());
         List<CategoryAnomaly> anomalies = new ArrayList<>();
         for (Long cid : allCatIds) {
             double cur = curSpentByCat.getOrDefault(cid, 0.0);
             double prev = prevSpentByCat.getOrDefault(cid, 0.0);
-            double avg3 = Math.round(last3SpentByCat.getOrDefault(cid, 0.0) / 3.0);
+            double avg3 = Math.round(last3SpentByCat.getOrDefault(cid, 0.0) / histDivisor);
             double deltaPrev = cur - prev;
             double deltaPrevPct = prev > 0 ? round1((deltaPrev * 100.0) / prev) : (cur > 0 ? 100.0 : 0.0);
             double deltaAvgPct = avg3 > 0 ? round1(((cur - avg3) * 100.0) / avg3) : (cur > 0 ? 100.0 : 0.0);
@@ -304,7 +311,7 @@ public class AnalyticsService {
         anomalies.sort(Comparator.comparing(CategoryAnomaly::isSpike).reversed()
                 .thenComparing(Comparator.comparingDouble(CategoryAnomaly::getDeltaVsPrev).reversed()));
 
-        double avg3MonthExpense = Math.round(sum3MonthExpense / 3.0);
+        double avg3MonthExpense = Math.round(sum3MonthExpense / histDivisor);
         double expenseDeltaVsPrevPct = prevMonthExpense > 0
                 ? round1(((totalExpense - prevMonthExpense) * 100.0) / prevMonthExpense)
                 : (totalExpense > 0 ? 100.0 : 0.0);
@@ -340,7 +347,7 @@ public class AnalyticsService {
                 return YearMonth.parse(monthParam);
             } catch (Exception ignored) {}
         }
-        return YearMonth.now();
+        return YearMonth.now(PersonalFinanceBackendApplication.VN_ZONE);
     }
 
     private double round1(double v) {

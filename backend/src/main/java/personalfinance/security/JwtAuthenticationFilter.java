@@ -17,6 +17,7 @@ import personalfinance.repository.UserRepository;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Component
@@ -34,20 +35,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = authHeader.substring(7).trim();
             Optional<User> userOpt = Optional.empty();
 
-            if (jwtService.isTokenValid(token)) {
+            if (!token.isEmpty() && jwtService.isTokenValid(token)) {
                 String email = jwtService.extractEmail(token);
-                userOpt = userRepository.findByEmail(email);
-            } else if (token.startsWith("bearer-token-")) {
-                try {
-                    Long id = Long.parseLong(token.substring("bearer-token-".length()));
-                    userOpt = userRepository.findById(id);
-                } catch (NumberFormatException ignored) {
+                if (email != null && !email.isBlank()) {
+                    userOpt = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT));
                 }
             }
 
             userOpt.ifPresent(user -> {
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
-                String role = (user.getRole() != null && !user.getRole().isBlank()) ? user.getRole() : "USER";
+                String role = (user.getRole() != null && !user.getRole().isBlank())
+                        ? user.getRole().trim().toUpperCase(Locale.ROOT)
+                        : "USER";
                 var auth = new UsernamePasswordAuthenticationToken(
                         user,
                         null,

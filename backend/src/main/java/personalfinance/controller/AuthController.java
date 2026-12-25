@@ -4,7 +4,9 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import personalfinance.entity.User;
@@ -16,6 +18,7 @@ import personalfinance.security.JwtService;
 import personalfinance.service.EmailService;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -24,7 +27,9 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AuthController {
 
-    private static final String LEGACY_DEMO_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+    private static final String DEFAULT_GOOGLE_CLIENT_ID = "1085737011575-sgf7cottsq07fn9pr15q4oehp6bfusma.apps.googleusercontent.com";
+    private static final int MAX_OTP_ATTEMPTS = 5;
+    private static final int OTP_RESEND_COOLDOWN_SECONDS = 45;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
@@ -65,7 +70,6 @@ public class AuthController {
 
     private boolean matchesPassword(String rawPassword, String storedHash) {
         if (rawPassword == null || storedHash == null) return false;
-        if (LEGACY_DEMO_HASH.equals(storedHash) && "123456".equals(rawPassword)) return true;
         return passwordEncoder.matches(rawPassword, storedHash);
     }
 
@@ -82,6 +86,14 @@ public class AuthController {
     }
 
     private String createAndSaveOtp(String email, String purpose) {
+        Optional<VerificationCode> latestOpt = codeRepository.findTopByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(email, purpose);
+        if (latestOpt.isPresent()) {
+            VerificationCode latest = latestOpt.get();
+            if (latest.getCreatedAt() != null && latest.getCreatedAt().plusSeconds(OTP_RESEND_COOLDOWN_SECONDS).isAfter(LocalDateTime.now())) {
+                throw new IllegalStateException("Vui lòng đợi khoảng 45 giây trước khi yêu cầu gửi lại mã OTP mới");
+            }
+        }
+
         List<VerificationCode> oldCodes = codeRepository.findByEmailAndPurposeAndUsedFalse(email, purpose);
         if (!oldCodes.isEmpty()) {
             oldCodes.forEach(c -> c.setUsed(true));
@@ -95,6 +107,7 @@ public class AuthController {
                 .purpose(purpose)
                 .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .used(false)
+                .attemptCount(0)
                 .createdAt(LocalDateTime.now())
                 .build();
         codeRepository.save(vc);
@@ -111,17 +124,34 @@ public class AuthController {
         }
         VerificationCode vc = opt.get();
         if (vc.getExpiresAt().isBefore(LocalDateTime.now())) {
+            vc.setUsed(true);
+            codeRepository.save(vc);
             return "Mã xác nhận đã hết hạn. Vui lòng yêu cầu gửi lại mã mới";
         }
+
+        int attempts = vc.getAttemptCount() != null ? vc.getAttemptCount() : 0;
+        if (attempts >= MAX_OTP_ATTEMPTS) {
+            vc.setUsed(true);
+            codeRepository.save(vc);
+            return "Mã xác nhận đã bị khóa do nhập sai quá số lần cho phép. Vui lòng gửi lại mã mới";
+        }
+
         if (!vc.getCode().equals(inputOtp.trim())) {
-            return "Mã xác nhận không chính xác";
+            int nextAttempts = attempts + 1;
+            vc.setAttemptCount(nextAttempts);
+            if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+                vc.setUsed(true);
+                codeRepository.save(vc);
+                return "Nhập sai quá 5 lần — mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới";
+            }
+            codeRepository.save(vc);
+            return "Mã xác nhận không chính xác (còn " + (MAX_OTP_ATTEMPTS - nextAttempts) + " lần thử)";
         }
         vc.setUsed(true);
         codeRepository.save(vc);
         return null;
     }
 
-    // 1. ĐĂNG NHẬP THƯỜNG
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest request) {
         if (request.getEmail() == null || request.getEmail().isBlank()) {
@@ -134,18 +164,17 @@ public class AuthController {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         Optional<User> userOpt = userRepository.findByEmail(email);
         if (userOpt.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Email chưa được đăng ký"));
+            return ResponseEntity.status(401).body(Map.of("message", "Email hoặc mật khẩu không chính xác"));
         }
 
         User user = userOpt.get();
         if (!matchesPassword(request.getPassword(), user.getPasswordHash())) {
-            return ResponseEntity.status(401).body(Map.of("message", "Mật khẩu không chính xác"));
+            return ResponseEntity.status(401).body(Map.of("message", "Email hoặc mật khẩu không chính xác"));
         }
 
         return ResponseEntity.ok(buildAuthResponse(user, null));
     }
 
-    // 2. ĐĂNG KÝ BƯỚC 1: GỬI MÃ OTP QUA EMAIL
     @PostMapping("/register/send-otp")
     public ResponseEntity<?> sendRegisterOtp(@RequestBody LoginRequest request) {
         if (request.getEmail() == null || request.getEmail().isBlank()) {
@@ -165,15 +194,17 @@ public class AuthController {
             boolean sent = emailService.sendOtpEmail(email, otp, "REGISTER");
             String msg = sent
                     ? "Đã gửi mã xác nhận 6 số tới email " + email + " (hiệu lực 10 phút)."
-                    : "Chưa cấu hình SMTP/Brevo — vui lòng xem mã OTP trên cửa sổ Console Backend để test.";
+                    : "Chưa cấu hình SMTP/Webhook — vui lòng xem mã OTP trên cửa sổ Console Backend để test.";
             return ResponseEntity.ok(Map.of("message", msg, "emailSent", sent));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(429).body(Map.of("message", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", "Không gửi được email xác nhận: " + e.getMessage()));
         }
     }
 
-    // 3. ĐĂNG KÝ BƯỚC 2: XÁC NHẬN OTP & TẠO TÀI KHOẢN
     @PostMapping("/register/verify")
+    @Transactional
     public ResponseEntity<?> verifyAndRegister(@RequestBody LoginRequest request) {
         if (request.getEmail() == null || request.getEmail().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Email không được để trống"));
@@ -206,7 +237,6 @@ public class AuthController {
         return ResponseEntity.ok(buildAuthResponse(savedUser, "Đăng ký và xác thực email thành công"));
     }
 
-    // 4. QUÊN MẬT KHẨU BƯỚC 1: GỬI MÃ OTP
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> req) {
         String rawEmail = req.get("email");
@@ -224,15 +254,17 @@ public class AuthController {
             boolean sent = emailService.sendOtpEmail(email, otp, "RESET_PASSWORD");
             String msg = sent
                     ? "Đã gửi mã đặt lại mật khẩu tới email " + email + " (hiệu lực 10 phút)."
-                    : "Chưa cấu hình SMTP/Brevo — vui lòng xem mã OTP trên cửa sổ Console Backend để test.";
+                    : "Chưa cấu hình SMTP/Webhook — vui lòng xem mã OTP trên cửa sổ Console Backend để test.";
             return ResponseEntity.ok(Map.of("message", msg, "emailSent", sent));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(429).body(Map.of("message", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", "Không gửi được email: " + e.getMessage()));
         }
     }
 
-    // 5. QUÊN MẬT KHẨU BƯỚC 2: XÁC NHẬN OTP & ĐẶT MẬT KHẨU MỚI
     @PostMapping("/reset-password")
+    @Transactional
     public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest req) {
         if (req.getEmail() == null || req.getEmail().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Email không được để trống"));
@@ -259,7 +291,6 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới."));
     }
 
-    // 6. ĐỔI MẬT KHẨU (KHI ĐÃ ĐĂNG NHẬP)
     @PostMapping("/change-password")
     public ResponseEntity<?> changePassword(@RequestBody ChangePasswordRequest req) {
         User currentUser = currentUserService.getCurrentUser();
@@ -282,7 +313,6 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Đổi mật khẩu thành công!"));
     }
 
-    // 7. ĐĂNG NHẬP BẰNG GOOGLE (XÁC THỰC GOOGLE ID TOKEN)
     @PostMapping("/google")
     @SuppressWarnings("unchecked")
     public ResponseEntity<?> googleLogin(@RequestBody GoogleLoginRequest req) {
@@ -290,8 +320,17 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("message", "Thiếu mã xác thực từ Google"));
         }
 
+        String expectedClientId = (googleClientId != null && !googleClientId.isBlank())
+                ? googleClientId.trim()
+                : DEFAULT_GOOGLE_CLIENT_ID;
+
         try {
-            Map<String, Object> tokenInfo = RestClient.create()
+            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(Duration.ofSeconds(5));
+            factory.setReadTimeout(Duration.ofSeconds(15));
+            RestClient client = RestClient.builder().requestFactory(factory).build();
+
+            Map<String, Object> tokenInfo = client
                     .get()
                     .uri("https://oauth2.googleapis.com/tokeninfo?id_token={token}", req.getCredential().trim())
                     .retrieve()
@@ -301,11 +340,9 @@ public class AuthController {
                 return ResponseEntity.status(401).body(Map.of("message", "Token Google không hợp lệ"));
             }
 
-            if (googleClientId != null && !googleClientId.isBlank()) {
-                String aud = String.valueOf(tokenInfo.get("aud"));
-                if (!googleClientId.trim().equals(aud)) {
-                    return ResponseEntity.status(401).body(Map.of("message", "Google Client ID không khớp"));
-                }
+            String aud = String.valueOf(tokenInfo.get("aud"));
+            if (!expectedClientId.equals(aud)) {
+                return ResponseEntity.status(401).body(Map.of("message", "Google Client ID không khớp"));
             }
 
             String emailVerified = String.valueOf(tokenInfo.get("email_verified"));
@@ -331,7 +368,6 @@ public class AuthController {
         }
     }
 
-    // 8. LẤY THÔNG TIN HỒ SƠ CÁ NHÂN
     @GetMapping("/me")
     public ResponseEntity<?> getMyProfile() {
         User currentUser = currentUserService.getCurrentUser();
@@ -344,21 +380,23 @@ public class AuthController {
         return ResponseEntity.ok(body);
     }
 
-    // 9. CẬP NHẬT HỒ SƠ CÁ NHÂN & NGÂN SÁCH TỔNG THÁNG
     @PutMapping("/profile")
     public ResponseEntity<?> updateProfile(@RequestBody Map<String, Object> req) {
         User currentUser = currentUserService.getCurrentUser();
         if (req.containsKey("fullName") && req.get("fullName") != null) {
             String name = String.valueOf(req.get("fullName")).trim();
-            if (name.isEmpty()) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Họ tên không được để trống"));
+            if (name.isEmpty() || name.length() > 120) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Họ tên không hợp lệ"));
             }
             currentUser.setFullName(name);
         }
         if (req.containsKey("monthlyBudgetLimit") && req.get("monthlyBudgetLimit") != null) {
             try {
                 double limit = Double.parseDouble(String.valueOf(req.get("monthlyBudgetLimit")));
-                currentUser.setMonthlyBudgetLimit(Math.max(0.0, limit));
+                if (!Double.isFinite(limit) || limit < 0) {
+                    return ResponseEntity.badRequest().body(Map.of("message", "Ngân sách tháng không hợp lệ"));
+                }
+                currentUser.setMonthlyBudgetLimit(Math.round(limit * 100.0) / 100.0);
             } catch (NumberFormatException ignored) {
                 return ResponseEntity.badRequest().body(Map.of("message", "Ngân sách tháng không hợp lệ"));
             }

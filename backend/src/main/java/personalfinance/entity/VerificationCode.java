@@ -34,6 +34,10 @@ public class VerificationCode {
     private Boolean used = false;
 
     @Builder.Default
+    @Column(name = "attempt_count")
+    private Integer attemptCount = 0;
+
+    @Builder.Default
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 }

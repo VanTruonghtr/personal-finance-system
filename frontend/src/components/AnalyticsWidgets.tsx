@@ -1,4 +1,4 @@
-import { Flame, ShieldCheck, TrendingUp, AlertTriangle, Clock, SlidersHorizontal } from 'lucide-react';
+import { Flame, ShieldCheck, ShieldAlert, TrendingUp, AlertTriangle, Clock, SlidersHorizontal } from 'lucide-react';
 import { resolveCategoryColor } from '../utils/ledgerColors';
 
 interface AnalyticsWidgetsProps {
@@ -7,6 +7,7 @@ interface AnalyticsWidgetsProps {
   transactions?: any[];
   onOpenBudgetSettings: () => void;
   onOpenCategories?: () => void;
+  onOpenAiProtection?: () => void;
 }
 
 const formatVND = (n: number) =>
@@ -18,7 +19,7 @@ const formatMonthVN = (ym?: string) => {
   return `${m}/${y}`;
 };
 
-export default function AnalyticsWidgets({ analytics, loading, transactions = [], onOpenBudgetSettings, onOpenCategories }: AnalyticsWidgetsProps) {
+export default function AnalyticsWidgets({ analytics, loading, transactions = [], onOpenBudgetSettings, onOpenCategories, onOpenAiProtection }: AnalyticsWidgetsProps) {
   if (loading && !analytics) {
     return (
       <div className="bg-white p-6 rounded-2xl border border-black/[0.08] text-xs text-[#575753]">
@@ -37,6 +38,10 @@ export default function AnalyticsWidgets({ analytics, loading, transactions = []
     NO_BUDGET: { badge: 'bg-[#f0efea] text-[#575753]', bar: 'bg-[#8a8a84]', label: 'Chưa đặt ngân sách' },
   };
   const st = statusStyles[status] || statusStyles.NO_BUDGET;
+  const needsProtection =
+    status === 'EXCEEDED' ||
+    status === 'DANGER' ||
+    (analytics.categoryBurnRates || []).some((b: any) => b.status === 'EXCEEDED' || b.status === 'DANGER');
 
   const anomalies = (analytics.categoryAnomalies || []).filter((a: any) => a.currentSpent > 0);
   const spikes = anomalies.filter((a: any) => a.spike);
@@ -197,6 +202,22 @@ export default function AnalyticsWidgets({ analytics, loading, transactions = []
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {needsProtection && onOpenAiProtection && (
+          <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 text-xs text-[#141413]">
+              <ShieldAlert className="w-4 h-4 text-[#B9382C] shrink-0" />
+              <span className="font-medium">Cảnh báo vượt hạn mức — Xem đề xuất bảo vệ dòng tiền tháng này & tháng sau</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAiProtection}
+              className="text-xs font-semibold text-[#B9382C] hover:underline shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B9382C]"
+            >
+              Xem đề xuất AI →
+            </button>
           </div>
         )}
       </div>

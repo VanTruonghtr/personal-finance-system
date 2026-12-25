@@ -41,6 +41,15 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
     });
   }, [isOpen, user]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, loading, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -71,8 +80,13 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl border border-black/[0.09] max-w-md w-full p-6 shadow-xl">
+    <div
+      onClick={() => { if (!loading) onClose(); }}
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
+    >
+      <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-black/[0.09] max-w-md w-full p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-[#141413] flex items-center gap-2">
             <UserIcon className="w-5 h-5 text-[#141413]" /> Hồ sơ & Ngân sách tổng

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'htr-finmind-pwa-v2';
-const APP_SHELL = ['/manifest.webmanifest', '/pwa-icon.svg', '/favicon.svg'];
+const CACHE_NAME = 'htr-finmind-pwa-v3';
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/pwa-icon.svg', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -19,13 +19,34 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || req.url.includes('/api/')) return;
+  if (req.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return;
+  }
+
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+    return;
+  }
+
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(new Request(req, { cache: 'no-store' })).catch(() => caches.match('/'))
+      fetch(new Request(req, { cache: 'no-store' }))
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(async () => (await caches.match('/')) || (await caches.match('/index.html')))
     );
     return;
   }
+
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -35,6 +56,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => (await caches.match(req)) || Response.error())
   );
 });

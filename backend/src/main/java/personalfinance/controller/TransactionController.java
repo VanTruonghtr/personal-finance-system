@@ -4,14 +4,17 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import personalfinance.PersonalFinanceBackendApplication;
 import personalfinance.entity.Transaction;
 import personalfinance.security.CurrentUserService;
 import personalfinance.service.QuickParseService;
 import personalfinance.service.StatementImportService;
 import personalfinance.service.TransactionService;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -80,12 +83,12 @@ public class TransactionController {
         }
         Long walletId = req.getWalletId() != null ? req.getWalletId() : parsed.getWalletId();
         if (walletId == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Bạn cần tạo ít nhất 1 ví trước khi ghi giao dịch nhanh"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Bạn cần tạo ít nhất 1 ví đang hoạt động trước khi ghi giao dịch nhanh"));
         }
         Long categoryId = req.getCategoryId() != null ? req.getCategoryId() : parsed.getCategoryId();
         LocalDateTime txDate = (parsed.getDateLabel() != null && parsed.getTransactionDate() != null)
-                ? LocalDate.parse(parsed.getTransactionDate()).atStartOfDay()
-                : LocalDateTime.now();
+                ? LocalDate.parse(parsed.getTransactionDate()).atTime(12, 0)
+                : LocalDateTime.now(PersonalFinanceBackendApplication.VN_ZONE);
         Transaction created = transactionService.createTransaction(
                 walletId,
                 null,
@@ -127,17 +130,33 @@ public class TransactionController {
                 parseOptionalDateTime(req.getTransactionDate()), userId));
     }
 
-    private LocalDateTime parseOptionalDateTime(String raw) {
+    static LocalDateTime parseOptionalDateTime(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String trimmed = raw.trim();
-        try {
-            if (trimmed.length() == 10) {
+        if (trimmed.length() == 10) {
+            try {
                 return LocalDate.parse(trimmed).atStartOfDay();
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Định dạng ngày giao dịch không hợp lệ (cần yyyy-MM-dd)");
             }
+        }
+        try {
             return LocalDateTime.parse(trimmed);
         } catch (Exception ignored) {
-            return null;
         }
+        try {
+            return OffsetDateTime.parse(trimmed)
+                    .atZoneSameInstant(PersonalFinanceBackendApplication.VN_ZONE)
+                    .toLocalDateTime();
+        } catch (Exception ignored) {
+        }
+        try {
+            return Instant.parse(trimmed)
+                    .atZone(PersonalFinanceBackendApplication.VN_ZONE)
+                    .toLocalDateTime();
+        } catch (Exception ignored) {
+        }
+        throw new IllegalArgumentException("Định dạng ngày giờ giao dịch không hợp lệ");
     }
 
     @DeleteMapping("/{id}")

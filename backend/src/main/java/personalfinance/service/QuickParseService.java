@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import personalfinance.PersonalFinanceBackendApplication;
 import personalfinance.entity.Category;
 import personalfinance.entity.CategoryRule;
 import personalfinance.entity.Wallet;
@@ -14,7 +15,9 @@ import personalfinance.repository.CategoryRuleRepository;
 import personalfinance.repository.WalletRepository;
 
 import java.text.Normalizer;
+import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,8 +30,12 @@ public class QuickParseService {
     private final CategoryRepository categoryRepository;
     private final CategoryRuleRepository categoryRuleRepository;
 
+    private static final Pattern EXPLICIT_DATE_PATTERN = Pattern.compile(
+            "(?i)(?:\\bng[aà]y\\s+)?\\b(\\d{1,2})[/-](\\d{1,2})(?:[/-](\\d{2,4}))?\\b"
+    );
+
     private static final Pattern AMOUNT_PATTERN = Pattern.compile(
-            "(?i)(?:^|\\s)([+-]?\\d+(?:[.,]\\d+)*)\\s*(tỷ|ty|triệu|trieu|tr|m|ngàn|ngan|nghìn|nghin|k|đ|d|vnd|vnđ)?(?=\\s|$)"
+            "(?i)(?:^|\\s)([+-]?\\d+(?:[.,]\\d+)*)\\s*(tỷ|ty|triệu|trieu|tr|m|ngàn|ngan|nghìn|nghin|k|đ|d|vnd|vnđ)?(\\d{1,3})?(?=\\s|$)"
     );
 
     private static final List<String> INCOME_HINTS = List.of(
@@ -84,11 +91,37 @@ public class QuickParseService {
                     .build();
         }
 
-        String text = rawInput.trim();
-        Matcher matcher = AMOUNT_PATTERN.matcher(text);
+        List<Wallet> activeWallets = wallets == null ? List.of() : wallets.stream()
+                .filter(w -> w != null && (w.getStatus() == null || "ACTIVE".equalsIgnoreCase(w.getStatus())))
+                .toList();
 
+        String origText = rawInput.trim();
+        LocalDate today = LocalDate.now(PersonalFinanceBackendApplication.VN_ZONE);
+        LocalDate parsedDate = today;
+        String dateLabel = null;
+        String workingText = origText;
+
+        Matcher dateMatcher = EXPLICIT_DATE_PATTERN.matcher(origText);
+        if (dateMatcher.find()) {
+            try {
+                int d = Integer.parseInt(dateMatcher.group(1));
+                int m = Integer.parseInt(dateMatcher.group(2));
+                String yRaw = dateMatcher.group(3);
+                int y = today.getYear();
+                if (yRaw != null) {
+                    y = Integer.parseInt(yRaw);
+                    if (y < 100) y += 2000;
+                }
+                parsedDate = LocalDate.of(y, m, d);
+                dateLabel = parsedDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+                workingText = (origText.substring(0, dateMatcher.start()) + " " + origText.substring(dateMatcher.end()))
+                        .replaceAll("\\s+", " ").trim();
+            } catch (DateTimeException | NumberFormatException ignored) {
+            }
+        }
+
+        Matcher matcher = AMOUNT_PATTERN.matcher(workingText);
         Double parsedAmount = null;
-        String matchedToken = null;
         int matchStart = -1;
         int matchEnd = -1;
         boolean explicitPlus = false;
@@ -97,13 +130,16 @@ public class QuickParseService {
         while (matcher.find()) {
             String numStr = matcher.group(1);
             String unit = matcher.group(2);
-            double candidate = parseVietnameseAmount(numStr, unit);
+            String minor = matcher.group(3);
+            if (minor != null && !minor.isEmpty() && (unit == null || unit.isBlank() || numStr.contains(".") || numStr.contains(","))) {
+                continue;
+            }
+            double candidate = parseVietnameseAmount(numStr, unit, minor);
             if (candidate <= 0) continue;
 
             boolean hasUnit = unit != null && !unit.isBlank();
             if (parsedAmount == null || hasUnit || candidate >= 1000) {
                 parsedAmount = candidate;
-                matchedToken = matcher.group(0);
                 matchStart = matcher.start();
                 matchEnd = matcher.end();
                 explicitPlus = numStr.startsWith("+");
@@ -115,60 +151,63 @@ public class QuickParseService {
         if (parsedAmount == null || parsedAmount <= 0) {
             return QuickParseResult.builder()
                     .valid(false)
-                    .rawInput(text)
-                    .error("Không nhận diện được số tiền (VD: 45k, 1.5tr, 250000)")
+                    .rawInput(origText)
+                    .error("Không nhận diện được số tiền (VD: 45k, 1tr5, 250000)")
                     .build();
         }
 
-        String normalized = normalize(text);
-
-        WalletMatch walletMatch = matchWallet(normalized, wallets);
+        String normalized = normalize(workingText);
+        WalletMatch walletMatch = matchWallet(normalized, activeWallets);
 
         String type = "EXPENSE";
+        boolean explicitIncome = false;
         if (explicitPlus) {
             type = "INCOME";
+            explicitIncome = true;
         } else if (!explicitMinus) {
             for (String hint : INCOME_HINTS) {
                 if (containsWordOrPhrase(normalized, hint)) {
                     type = "INCOME";
+                    explicitIncome = true;
                     break;
                 }
             }
         }
 
-        CategoryMatch catMatch = matchCategory(normalized, type, categories, rules);
-        if (catMatch != null && catMatch.category != null && catMatch.category.getType() != null && !explicitPlus && !explicitMinus) {
+        CategoryMatch catMatch = matchCategory(normalized, type, explicitIncome, categories, rules);
+        if (catMatch != null && catMatch.category != null && catMatch.category.getType() != null
+                && !explicitPlus && !explicitMinus && !explicitIncome) {
             type = catMatch.category.getType();
         }
 
-        LocalDate parsedDate = LocalDate.now();
-        String dateLabel = null;
         String datePhrase = null;
-        if (containsWordOrPhrase(normalized, "hom kia")) {
-            parsedDate = parsedDate.minusDays(2);
-            dateLabel = "Hôm kia";
-            datePhrase = "hom kia";
-        } else if (containsWordOrPhrase(normalized, "hom qua")) {
-            parsedDate = parsedDate.minusDays(1);
-            dateLabel = "Hôm qua";
-            datePhrase = "hom qua";
-        } else if (containsWordOrPhrase(normalized, "hom nay")) {
-            datePhrase = "hom nay";
+        if (dateLabel == null) {
+            if (containsWordOrPhrase(normalized, "hom kia")) {
+                parsedDate = today.minusDays(2);
+                dateLabel = "Hôm kia";
+                datePhrase = "hom kia";
+            } else if (containsWordOrPhrase(normalized, "hom qua")) {
+                parsedDate = today.minusDays(1);
+                dateLabel = "Hôm qua";
+                datePhrase = "hom qua";
+            } else if (containsWordOrPhrase(normalized, "hom nay")) {
+                datePhrase = "hom nay";
+            }
         }
 
-        String description = buildCleanDescription(text, matchStart, matchEnd, walletMatch, datePhrase);
+        String description = buildCleanDescription(workingText, matchStart, matchEnd, walletMatch, datePhrase);
 
         Wallet matchedWallet = walletMatch != null ? walletMatch.wallet() : null;
-        if (matchedWallet == null && wallets != null && !wallets.isEmpty()) {
-            matchedWallet = wallets.get(0);
+        if (matchedWallet == null && !activeWallets.isEmpty()) {
+            matchedWallet = activeWallets.get(0);
         }
 
         return QuickParseResult.builder()
                 .valid(true)
-                .rawInput(text)
+                .rawInput(origText)
                 .type(type)
                 .amount(parsedAmount)
-                .description(description.isEmpty() ? text : description)
+                .description(description.isEmpty() ? origText : description)
                 .walletId(matchedWallet != null ? matchedWallet.getId() : null)
                 .walletName(matchedWallet != null ? matchedWallet.getName() : null)
                 .categoryId(catMatch != null && catMatch.category != null ? catMatch.category.getId() : null)
@@ -181,37 +220,65 @@ public class QuickParseService {
     }
 
     public Category matchCategoryOnly(String description, String type, List<Category> categories, List<CategoryRule> rules) {
-        CategoryMatch match = matchCategory(normalize(description), type, categories, rules);
+        boolean strictType = type != null && !type.isBlank();
+        CategoryMatch match = matchCategory(normalize(description), type, strictType, categories, rules);
         return match != null ? match.category : null;
     }
 
     public double parseVietnameseAmount(String rawNumber, String rawUnit) {
+        return parseVietnameseAmount(rawNumber, rawUnit, null);
+    }
+
+    public double parseVietnameseAmount(String rawNumber, String rawUnit, String rawMinorDigits) {
         if (rawNumber == null || rawNumber.isBlank()) return 0;
         String clean = rawNumber.replace("+", "").replace("-", "").trim();
         String unit = rawUnit == null ? "" : normalize(rawUnit);
 
         double multiplier = 1.0;
+        boolean isKUnit = false;
         if (unit.equals("k") || unit.equals("ngan") || unit.equals("nghin")) {
             multiplier = 1_000.0;
+            isKUnit = true;
         } else if (unit.equals("tr") || unit.equals("trieu") || unit.equals("m")) {
             multiplier = 1_000_000.0;
         } else if (unit.equals("ty")) {
             multiplier = 1_000_000_000.0;
         }
 
-        double value;
-        if (multiplier > 1.0) {
-            String decimalStr = clean.replace(",", ".");
-            int lastDot = decimalStr.lastIndexOf('.');
-            if (lastDot >= 0 && decimalStr.indexOf('.') != lastDot) {
-                decimalStr = decimalStr.replace(".", "");
+        try {
+            double value;
+            if (multiplier > 1.0) {
+                if (rawMinorDigits != null && !rawMinorDigits.isEmpty()) {
+                    double major = Double.parseDouble(clean);
+                    double frac = Double.parseDouble(rawMinorDigits) / Math.pow(10.0, rawMinorDigits.length());
+                    value = (major + frac) * multiplier;
+                } else if (isKUnit && clean.matches("\\d{1,3}(?:[.,]\\d{3})+")) {
+                    // VD: "1.500k" -> 1,500 * 1,000 = 1,500,000
+                    String digits = clean.replace(".", "").replace(",", "");
+                    value = Double.parseDouble(digits) * multiplier;
+                } else {
+                    String decimalStr = clean.replace(",", ".");
+                    int firstDot = decimalStr.indexOf('.');
+                    int lastDot = decimalStr.lastIndexOf('.');
+                    if (firstDot >= 0 && firstDot != lastDot) {
+                        return 0;
+                    }
+                    value = Double.parseDouble(decimalStr) * multiplier;
+                }
+            } else {
+                if (clean.matches("\\d+")) {
+                    value = Double.parseDouble(clean);
+                } else if (clean.matches("\\d{1,3}(?:[.,]\\d{3})+")) {
+                    String digits = clean.replace(".", "").replace(",", "");
+                    value = Double.parseDouble(digits);
+                } else {
+                    return 0;
+                }
             }
-            value = Double.parseDouble(decimalStr) * multiplier;
-        } else {
-            String digits = clean.replace(".", "").replace(",", "");
-            value = Double.parseDouble(digits);
+            return Double.isFinite(value) ? Math.round(value) : 0;
+        } catch (NumberFormatException e) {
+            return 0;
         }
-        return Math.round(value);
     }
 
     private record WalletMatch(Wallet wallet, String matchedPhrase) {}
@@ -244,10 +311,12 @@ public class QuickParseService {
         Map<String, List<String>> walletAliases = Map.of(
                 "CASH", List.of("tien mat", "cash", "vi mat"),
                 "BANK", List.of("ngan hang", "bank", "the", "vcb", "vietcombank", "techcombank", "tcb", "mb", "mbbank", "acb", "bidv", "tpbank", "vpbank"),
-                "EWALLET", List.of("momo", "zalopay", "vnpay", "shopeepay", "vi dien tu")
+                "EWALLET", List.of("momo", "zalopay", "vnpay", "shopeepay", "vi dien tu"),
+                "E_WALLET", List.of("momo", "zalopay", "vnpay", "shopeepay", "vi dien tu")
         );
         for (Wallet w : wallets) {
-            List<String> aliases = walletAliases.getOrDefault(w.getType(), List.of());
+            String wType = w.getType() != null ? w.getType().trim().toUpperCase(Locale.ROOT) : "";
+            List<String> aliases = walletAliases.getOrDefault(wType, List.of());
             for (String alias : aliases) {
                 if (containsWordOrPhrase(normalizedText, alias)) {
                     return new WalletMatch(w, alias);
@@ -259,12 +328,16 @@ public class QuickParseService {
 
     private record CategoryMatch(Category category, String reason) {}
 
-    private CategoryMatch matchCategory(String normalizedText, String preferredType, List<Category> categories, List<CategoryRule> rules) {
+    private CategoryMatch matchCategory(String normalizedText, String preferredType, boolean strictType, List<Category> categories, List<CategoryRule> rules) {
         if (normalizedText == null || normalizedText.isBlank()) return null;
 
         if (rules != null) {
             for (CategoryRule rule : rules) {
                 if (rule.getKeyword() == null || rule.getCategory() == null) continue;
+                if (strictType && preferredType != null && rule.getCategory().getType() != null
+                        && !preferredType.equalsIgnoreCase(rule.getCategory().getType())) {
+                    continue;
+                }
                 String normKw = normalize(rule.getKeyword());
                 if (!normKw.isEmpty() && containsWordOrPhrase(normalizedText, normKw)) {
                     return new CategoryMatch(rule.getCategory(), "Quy tắc: \"" + rule.getKeyword() + "\"");
@@ -276,6 +349,9 @@ public class QuickParseService {
 
         for (Category c : categories) {
             if (c.getName() == null) continue;
+            if (strictType && preferredType != null && c.getType() != null && !preferredType.equalsIgnoreCase(c.getType())) {
+                continue;
+            }
             String normCat = normalize(c.getName());
             if (!normCat.isEmpty() && containsWordOrPhrase(normalizedText, normCat)) {
                 return new CategoryMatch(c, "Khớp danh mục: " + c.getName());
@@ -285,7 +361,7 @@ public class QuickParseService {
         for (Map.Entry<String, List<String>> entry : BUILTIN_CATEGORY_HINTS.entrySet()) {
             for (String hint : entry.getValue()) {
                 if (containsWordOrPhrase(normalizedText, hint)) {
-                    Category found = findCategoryByNormalizedHint(categories, entry.getKey(), preferredType);
+                    Category found = findCategoryByNormalizedHint(categories, entry.getKey(), preferredType, strictType);
                     if (found != null) {
                         return new CategoryMatch(found, "Gợi ý tự động: \"" + hint + "\"");
                     }
@@ -301,9 +377,12 @@ public class QuickParseService {
         return null;
     }
 
-    private Category findCategoryByNormalizedHint(List<Category> categories, String groupKey, String preferredType) {
+    private Category findCategoryByNormalizedHint(List<Category> categories, String groupKey, String preferredType, boolean strictType) {
         for (Category c : categories) {
             if (c.getName() == null) continue;
+            if (strictType && preferredType != null && c.getType() != null && !preferredType.equalsIgnoreCase(c.getType())) {
+                continue;
+            }
             String normName = normalize(c.getName());
             if (normName.contains(groupKey)) {
                 return c;
@@ -320,9 +399,11 @@ public class QuickParseService {
         return null;
     }
 
-    private static final Set<String> WALLET_CONNECTORS = Set.of(
-            "vi", "tk", "tu", "bang", "qua", "vao", "the"
+    private static final Set<String> RAW_WALLET_CONNECTORS = Set.of(
+            "ví", "vi", "tk", "từ", "tu", "bằng", "bang", "qua", "vào", "vao", "thẻ", "the"
     );
+    private static final Set<String> RAW_TAI = Set.of("tài", "tai");
+    private static final Set<String> RAW_KHOAN = Set.of("khoản", "khoan");
 
     private String buildCleanDescription(String rawText, int amountStart, int amountEnd, WalletMatch walletMatch, String datePhrase) {
         StringBuilder sb = new StringBuilder();
@@ -346,6 +427,11 @@ public class QuickParseService {
             cleaned = Character.toUpperCase(cleaned.charAt(0)) + cleaned.substring(1);
         }
         return cleaned;
+    }
+
+    private static String cleanRawWord(String token) {
+        if (token == null) return "";
+        return token.toLowerCase(Locale.ROOT).replaceAll("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$", "");
     }
 
     private String stripPhrase(String input, String normalizedPhrase, boolean stripWalletPrefixes) {
@@ -373,10 +459,10 @@ public class QuickParseService {
                 int stripStart = start;
                 if (stripWalletPrefixes) {
                     while (stripStart > 0) {
-                        String prev = normTokens[stripStart - 1];
-                        if (stripStart >= 2 && "khoan".equals(prev) && "tai".equals(normTokens[stripStart - 2])) {
+                        String prevRaw = cleanRawWord(origTokens.get(stripStart - 1));
+                        if (stripStart >= 2 && RAW_KHOAN.contains(prevRaw) && RAW_TAI.contains(cleanRawWord(origTokens.get(stripStart - 2)))) {
                             stripStart -= 2;
-                        } else if (WALLET_CONNECTORS.contains(prev)) {
+                        } else if (RAW_WALLET_CONNECTORS.contains(prevRaw)) {
                             stripStart -= 1;
                         } else {
                             break;

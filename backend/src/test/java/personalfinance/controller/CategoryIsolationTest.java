@@ -90,5 +90,12 @@ class CategoryIsolationTest {
         verify(transactionRepository).reassignCategoryForUser(10L, 4L, saved);
         verify(categoryRuleRepository).reassignCategoryForUser(10L, 4L, saved);
         verify(recurringTransactionRepository).reassignCategoryForUser(10L, 4L, saved);
+        assertEquals(4L, saved.getOverriddenDefaultId());
+
+        // Even if the user renames their personal copy, overriddenDefaultId still masks shared default #4
+        saved.setName("Ăn uống & Cafe");
+        List<Category> afterRename = Category.resolveEffectiveForUser(List.of(shared, saved));
+        assertEquals(1, afterRename.size());
+        assertEquals("Ăn uống & Cafe", afterRename.get(0).getName());
     }
 }

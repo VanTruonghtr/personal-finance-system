@@ -8,10 +8,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.*;
 
 @Service
@@ -41,6 +43,13 @@ public class GroqAiService {
         return groqApiKey != null && !groqApiKey.isBlank();
     }
 
+    private RestClient buildTimedClient() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofSeconds(25));
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
     public AiReply chat(String systemPrompt, List<Map<String, Object>> history, String userQuestion) {
         if (!isConfigured()) {
             return AiReply.builder()
@@ -53,7 +62,7 @@ public class GroqAiService {
         if (primaryModel != null && !primaryModel.isBlank()) {
             modelsToTry.add(primaryModel.trim());
         }
-        for (String fallback : List.of("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b")) {
+        for (String fallback : List.of("openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b")) {
             if (!modelsToTry.contains(fallback)) {
                 modelsToTry.add(fallback);
             }
@@ -70,6 +79,7 @@ public class GroqAiService {
                 String role = String.valueOf(h.getOrDefault("role", "")).trim().toLowerCase(Locale.ROOT);
                 String text = String.valueOf(h.getOrDefault("text", h.getOrDefault("content", ""))).trim();
                 if (text.isEmpty()) continue;
+                if (text.length() > 1500) text = text.substring(0, 1500);
                 String mappedRole = ("user".equals(role)) ? "user" : "assistant";
                 messages.add(Map.of("role", mappedRole, "content", text));
             }
@@ -77,7 +87,7 @@ public class GroqAiService {
         messages.add(Map.of("role", "user", "content", userQuestion));
 
         String lastError = null;
-        RestClient client = RestClient.create();
+        RestClient client = buildTimedClient();
 
         for (String model : modelsToTry) {
             try {

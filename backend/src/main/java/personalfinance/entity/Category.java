@@ -42,6 +42,9 @@ public class Category {
     @Builder.Default
     private Double budgetLimit = 0.0;
 
+    @Column(name = "overridden_default_id")
+    private Long overriddenDefaultId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     @JsonIgnore
@@ -50,16 +53,22 @@ public class Category {
     public static List<Category> resolveEffectiveForUser(List<Category> raw) {
         if (raw == null || raw.isEmpty()) return List.of();
         Set<String> overriddenKeys = new HashSet<>();
+        Set<Long> overriddenDefaultIds = new HashSet<>();
         List<Category> userOwned = new ArrayList<>();
         for (Category c : raw) {
             if (c.getUser() != null) {
                 overriddenKeys.add(effectiveKey(c));
+                if (c.getOverriddenDefaultId() != null) {
+                    overriddenDefaultIds.add(c.getOverriddenDefaultId());
+                }
                 userOwned.add(c);
             }
         }
         List<Category> result = new ArrayList<>(raw.size());
         for (Category c : raw) {
-            if (c.getUser() == null && !overriddenKeys.contains(effectiveKey(c))) {
+            if (c.getUser() == null
+                    && !overriddenKeys.contains(effectiveKey(c))
+                    && (c.getId() == null || !overriddenDefaultIds.contains(c.getId()))) {
                 result.add(c);
             }
         }
