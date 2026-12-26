@@ -7,12 +7,9 @@ import lombok.NoArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
@@ -24,7 +21,6 @@ public class GroqAiService {
 
     private static final Logger log = LoggerFactory.getLogger(GroqAiService.class);
     private static final String GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
-    private static final String GROQ_AUDIO_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 
     @Value("${groq.api.key:}")
     private String groqApiKey;
@@ -145,64 +141,5 @@ public class GroqAiService {
                 .fromGroq(false)
                 .errorReason(lastError != null ? lastError : "Không thể kết nối Groq API")
                 .build();
-    }
-
-    public AiReply transcribeAudio(byte[] audioBytes, String originalFilename) {
-        if (!isConfigured()) {
-            return AiReply.builder()
-                    .fromGroq(false)
-                    .errorReason("Chưa cấu hình GROQ_API_KEY để chuyển giọng nói thành văn bản")
-                    .build();
-        }
-        if (audioBytes == null || audioBytes.length == 0) {
-            return AiReply.builder()
-                    .fromGroq(false)
-                    .errorReason("Tệp âm thanh trống")
-                    .build();
-        }
-        String safeName = (originalFilename != null && !originalFilename.isBlank()) ? originalFilename : "voice.webm";
-        try {
-            ByteArrayResource fileResource = new ByteArrayResource(audioBytes) {
-                @Override
-                public String getFilename() {
-                    return safeName;
-                }
-            };
-            MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-            form.add("file", fileResource);
-            form.add("model", "whisper-large-v3-turbo");
-            form.add("language", "vi");
-            form.add("response_format", "json");
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> resp = buildTimedClient().post()
-                    .uri(GROQ_AUDIO_URL)
-                    .header("Authorization", "Bearer " + groqApiKey.trim())
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(form)
-                    .retrieve()
-                    .body(Map.class);
-
-            if (resp != null && resp.get("text") != null) {
-                String text = String.valueOf(resp.get("text")).trim();
-                if (!text.isEmpty()) {
-                    return AiReply.builder()
-                            .fromGroq(true)
-                            .answer(text)
-                            .model("whisper-large-v3-turbo")
-                            .build();
-                }
-            }
-            return AiReply.builder()
-                    .fromGroq(false)
-                    .errorReason("Không nhận diện được lời nói trong đoạn ghi âm")
-                    .build();
-        } catch (Exception e) {
-            log.warn("[GroqWhisper] Transcription failed: {}", e.getMessage());
-            return AiReply.builder()
-                    .fromGroq(false)
-                    .errorReason("Lỗi nhận diện giọng nói: " + e.getMessage())
-                    .build();
-        }
     }
 }

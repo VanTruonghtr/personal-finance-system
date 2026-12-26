@@ -13,7 +13,6 @@ import CalendarLedgerView from './components/CalendarLedgerView';
 import DebtTrackerView from './components/DebtTrackerView';
 import ReceiptScannerModal from './components/ReceiptScannerModal';
 import BackupModal from './components/BackupModal';
-import VoiceInputButton from './components/VoiceInputButton';
 import {
   PinLockOverlay,
   SecuritySettingsModal,
@@ -800,35 +799,6 @@ export default function App() {
     setTxDescription(t.description || '');
     setTxDate(t.transactionDate ? String(t.transactionDate).slice(0, 10) : toIsoDate());
     setShowTxModal(true);
-  };
-
-  const handleVoiceFillTxModal = async (spoken: string, isFinal: boolean) => {
-    setTxDescription(spoken);
-    if (!isFinal) return;
-    try {
-      const res = await axiosClient.post('/transactions/quick-parse/preview', { text: spoken });
-      const parsed = res.data;
-      if (!parsed?.valid) return;
-      const nextType: 'EXPENSE' | 'INCOME' = parsed.type === 'INCOME' ? 'INCOME' : 'EXPENSE';
-      setTxType(nextType);
-      if (parsed.amount > 0) setTxAmount(formatInputMoney(Math.round(parsed.amount)));
-      if (parsed.description) setTxDescription(parsed.description);
-      if (parsed.transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transactionDate)) {
-        setTxDate(parsed.transactionDate);
-      }
-      if (parsed.walletId && activeWallets.some((w) => w.id === parsed.walletId)) {
-        setTxWalletId(parsed.walletId);
-      }
-      if (parsed.categoryId && categories.some((c) => c.id === parsed.categoryId && c.type === nextType)) {
-        setTxCategoryId(parsed.categoryId);
-      } else {
-        const first = categories.find((c) => c.type === nextType);
-        setTxCategoryId(first ? first.id : 0);
-      }
-      showToast(`Đã điền từ giọng nói: ${formatVND(parsed.amount)}`, 'info');
-    } catch {
-      // keep raw spoken text
-    }
   };
 
   const handleSaveTransaction = async (e: React.FormEvent) => {
@@ -3348,26 +3318,18 @@ export default function App() {
               <button type="button" onClick={() => setShowTxModal(false)} aria-label="Đóng" className="p-1.5 rounded-lg text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] cursor-pointer"><X className="w-5 h-5" /></button>
             </div>
             {!editingTxId && (
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                <VoiceInputButton
-                  compact
-                  label="Giọng nói"
-                  onTranscript={handleVoiceFillTxModal}
-                  onError={(msg) => showToast(msg, 'info')}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowTxModal(false);
-                    setShowReceiptModal(true);
-                  }}
-                  title="Quét ảnh hóa đơn hoặc biên lai chuyển khoản"
-                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#f0efea] hover:bg-[#e5e4de] text-[#141413] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ScanLine className="w-3.5 h-3.5 text-[#1F5F5B]" />
-                  <span>Quét bill</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTxModal(false);
+                  setShowReceiptModal(true);
+                }}
+                title="Quét ảnh hóa đơn hoặc biên lai chuyển khoản"
+                className="w-full min-h-[38px] mb-3 px-3 py-2 rounded-lg bg-[#f0efea] hover:bg-[#e5e4de] text-[#141413] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ScanLine className="w-3.5 h-3.5 text-[#1F5F5B]" />
+                <span>Quét ảnh hóa đơn / biên lai</span>
+              </button>
             )}
             <form onSubmit={handleSaveTransaction} className="space-y-4">
               <div className="grid grid-cols-3 gap-2 p-1 bg-[#f0efea] rounded-xl">

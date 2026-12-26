@@ -4,7 +4,6 @@ import { Zap, Check, Wallet as WalletIcon, Tag, ArrowRight, Calendar, ScanLine }
 import type { Wallet } from '../types/finance';
 import { LedgerSelect } from './LedgerSelect';
 import { resolveCategoryColor } from '../utils/ledgerColors';
-import VoiceInputButton from './VoiceInputButton';
 
 interface QuickParseBarProps {
   wallets: Wallet[];
@@ -173,10 +172,6 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
           )}
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
-          <VoiceInputButton
-            onTranscript={(spoken) => setText(spoken)}
-            onError={(msg) => setFeedback({ ok: false, msg })}
-          />
           {onOpenReceiptScanner && (
             <button
               type="button"
