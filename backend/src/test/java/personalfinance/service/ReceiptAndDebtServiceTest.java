@@ -84,6 +84,70 @@ class ReceiptAndDebtServiceTest {
     }
 
     @Test
+    void receiptParserShouldPreferExplicitMoMoOverCashAndGroqGuess() {
+        Wallet cash = Wallet.builder().id(1L).name("Ví Tiền Mặt").type("CASH").status("ACTIVE").balance(4_000_000.0).build();
+        Wallet vcb = Wallet.builder().id(2L).name("Vietcombank Cá Nhân").type("BANK").status("ACTIVE").balance(40_000_000.0).build();
+        Wallet momo = Wallet.builder().id(3L).name("Ví MoMo").type("EWALLET").status("ACTIVE").balance(4_000_000.0).build();
+        Category food = Category.builder().id(4L).name("Ăn uống").type("EXPENSE").build();
+
+        when(walletRepository.findByUserId(1L)).thenReturn(List.of(cash, vcb, momo));
+        when(categoryRepository.findByUserIsNullOrUserId(1L)).thenReturn(List.of(food));
+        when(groqAiService.isConfigured()).thenReturn(true);
+        when(quickParseService.parseForUser(anyString(), eq(1L))).thenReturn(
+                QuickParseService.QuickParseResult.builder().valid(true).categoryId(4L).categoryName("Ăn uống").build()
+        );
+        // Simulate Groq mistakenly picking walletId=1 (Cash)
+        when(groqAiService.chat(anyString(), anyList(), anyString())).thenReturn(
+                GroqAiService.AiReply.builder()
+                        .fromGroq(true)
+                        .answer("{\"type\":\"EXPENSE\",\"amount\":187000,\"description\":\"Mua sắm Bách Hóa Xanh\",\"merchant\":\"Bách Hóa Xanh\",\"transactionDate\":\"2026-12-26\",\"categoryId\":4,\"walletId\":1}")
+                        .build()
+        );
+
+        String ocr = """
+                BÁCH HÓA XANH
+                Ngày: 26/12/2026 18:14
+                TỔNG CỘNG: 187.000 đ
+                Thanh toán: MoMo
+                """;
+
+        ReceiptParseService.ReceiptParseResult res = receiptParseService.parseReceiptText(ocr, 1L);
+        assertTrue(res.isValid());
+        assertEquals(3L, res.getWalletId());
+        assertEquals("Ví MoMo", res.getWalletName());
+    }
+
+    @Test
+    void receiptParserShouldMatchSourceBankIgnoringBeneficiary() {
+        Wallet cash = Wallet.builder().id(1L).name("Ví Tiền Mặt").type("CASH").status("ACTIVE").balance(4_000_000.0).build();
+        Wallet vcb = Wallet.builder().id(2L).name("Vietcombank Cá Nhân").type("BANK").status("ACTIVE").balance(40_000_000.0).build();
+        Wallet mb = Wallet.builder().id(5L).name("MB Bank").type("BANK").status("ACTIVE").balance(1_000_000.0).build();
+        Category food = Category.builder().id(4L).name("Ăn uống").type("EXPENSE").build();
+
+        when(walletRepository.findByUserId(1L)).thenReturn(List.of(cash, vcb, mb));
+        when(categoryRepository.findByUserIsNullOrUserId(1L)).thenReturn(List.of(food));
+        when(groqAiService.isConfigured()).thenReturn(false);
+        when(quickParseService.parseForUser(anyString(), eq(1L))).thenReturn(
+                QuickParseService.QuickParseResult.builder().valid(true).categoryId(4L).categoryName("Ăn uống").build()
+        );
+
+        String ocr = """
+                Vietcombank
+                Giao dịch thành công
+                -250.000 VND
+                26/12/2026 21:30
+                Tài khoản nguồn: Vietcombank
+                Ngân hàng nhận: MB Bank
+                Nội dung: Chia tiền ăn lẩu nhóm bạn
+                """;
+
+        ReceiptParseService.ReceiptParseResult res = receiptParseService.parseReceiptText(ocr, 1L);
+        assertTrue(res.isValid());
+        assertEquals(2L, res.getWalletId());
+        assertEquals(250_000.0, res.getAmount());
+    }
+
+    @Test
     void splitBillShouldDivideEquallyAndSettlePartialThenFull() {
         User owner = User.builder().id(1L).email("u@test.com").build();
         when(currentUserService.getCurrentUser()).thenReturn(owner);

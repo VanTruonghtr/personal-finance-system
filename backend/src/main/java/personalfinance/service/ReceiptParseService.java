@@ -102,10 +102,11 @@ public class ReceiptParseService {
                 .toList();
         List<Category> categories = Category.resolveEffectiveForUser(categoryRepository.findByUserIsNullOrUserId(userId));
 
-        ReceiptParseResult deterministic = deterministicExtract(cleanedText, activeWallets, categories, userId);
+        Wallet explicitWallet = detectExplicitWalletFromReceipt(cleanedText, normalizeNoAccent(cleanedText), activeWallets);
+        ReceiptParseResult deterministic = deterministicExtract(cleanedText, activeWallets, categories, userId, explicitWallet);
 
         if (groqAiService.isConfigured()) {
-            ReceiptParseResult aiEnhanced = tryGroqExtract(cleanedText, activeWallets, categories, deterministic);
+            ReceiptParseResult aiEnhanced = tryGroqExtract(cleanedText, activeWallets, categories, deterministic, explicitWallet);
             if (aiEnhanced != null && aiEnhanced.isValid()) {
                 return aiEnhanced;
             }
@@ -118,7 +119,8 @@ public class ReceiptParseService {
             String text,
             List<Wallet> wallets,
             List<Category> categories,
-            Long userId
+            Long userId,
+            Wallet explicitWallet
     ) {
         String[] rawLines = text.split("\\r?\\n");
         List<String> lines = new ArrayList<>();
@@ -215,8 +217,10 @@ public class ReceiptParseService {
             description = description.substring(0, 140).trim();
         }
 
-        // Detect Wallet from receipt/bank slip keywords
-        Wallet matchedWallet = detectWalletFromReceipt(normAll, wallets);
+        // Detect Wallet from receipt/bank slip keywords (fallback to first active wallet only if unspecified)
+        Wallet matchedWallet = explicitWallet != null
+                ? explicitWallet
+                : (wallets.isEmpty() ? null : wallets.get(0));
 
         // Detect Category via QuickParseService intelligence
         QuickParseService.QuickParseResult qp = quickParseService.parseForUser(
@@ -277,7 +281,8 @@ public class ReceiptParseService {
             String ocrText,
             List<Wallet> wallets,
             List<Category> categories,
-            ReceiptParseResult fallback
+            ReceiptParseResult fallback,
+            Wallet explicitWallet
     ) {
         try {
             List<String> catNames = categories.stream()
@@ -293,6 +298,7 @@ public class ReceiptParseService {
                     + "{\"type\":\"EXPENSE|INCOME\",\"amount\":number,\"description\":\"string ngắn gọn tiếng Việt có dấu\","
                     + "\"merchant\":\"string\",\"transactionDate\":\"YYYY-MM-DD\",\"categoryId\":number|null,\"walletId\":number|null}. "
                     + "Ưu tiên dòng Tổng cộng / Thành tiền / Số tiền giao dịch (bỏ qua tiền khách đưa, tiền thừa, số tài khoản, SĐT, mã GD). "
+                    + "Đối với walletId, kiểm tra kỹ dòng Thanh toán / Phương thức / Tài khoản nguồn (VD: MoMo, ZaloPay, Vietcombank, Tiền mặt); nếu không ghi rõ thì trả null. "
                     + "Nếu không rõ ngày thì dùng " + todayStr + ". "
                     + "Danh mục hợp lệ (id:type:name): " + catNames + ". "
                     + "Ví hợp lệ (id:name): " + walletNames + ".";
@@ -351,11 +357,13 @@ public class ReceiptParseService {
                 matchedCat = categories.stream().filter(c -> type.equalsIgnoreCase(c.getType())).findFirst().orElse(null);
             }
 
-            Long wId = node.hasNonNull("walletId") ? node.get("walletId").asLong() : null;
-            Wallet matchedWallet = null;
-            if (wId != null) {
-                Long wid = wId;
-                matchedWallet = wallets.stream().filter(w -> w.getId().equals(wid)).findFirst().orElse(null);
+            Wallet matchedWallet = explicitWallet;
+            if (matchedWallet == null) {
+                Long wId = node.hasNonNull("walletId") ? node.get("walletId").asLong() : null;
+                if (wId != null) {
+                    Long wid = wId;
+                    matchedWallet = wallets.stream().filter(w -> w.getId().equals(wid)).findFirst().orElse(null);
+                }
             }
             if (matchedWallet == null && fallback.getWalletId() != null) {
                 matchedWallet = wallets.stream().filter(w -> w.getId().equals(fallback.getWalletId())).findFirst().orElse(null);
@@ -484,17 +492,68 @@ public class ReceiptParseService {
         return "Thanh toán hóa đơn";
     }
 
-    private static Wallet detectWalletFromReceipt(String normAll, List<Wallet> wallets) {
+    private static Wallet detectExplicitWalletFromReceipt(String rawText, String normAll, List<Wallet> wallets) {
         if (wallets.isEmpty()) return null;
-        for (Wallet w : wallets) {
-            String wn = normalizeNoAccent(w.getName());
-            if (!wn.isEmpty() && normAll.contains(wn)) return w;
-            if ((wn.contains("vietcombank") || wn.contains("vcb")) && (normAll.contains("vietcombank") || normAll.contains("vcb"))) return w;
-            if (wn.contains("momo") && normAll.contains("momo")) return w;
-            if (wn.contains("zalo") && normAll.contains("zalopay")) return w;
-            if ((wn.contains("tien mat") || "CASH".equalsIgnoreCase(w.getType())) && normAll.contains("tien mat")) return w;
+
+        // 1. Prioritize explicit payment / source account lines
+        String[] lines = rawText.split("\\r?\\n");
+        for (String rawLine : lines) {
+            String nl = normalizeNoAccent(rawLine);
+            if (nl.contains("thanh toan") || nl.contains("phuong thuc") || nl.contains("tai khoan nguon")
+                    || nl.contains("nguon tien") || nl.contains("hinh thuc") || nl.startsWith("vi ")
+                    || nl.contains("thanh toan:")) {
+                Wallet m = matchWalletInNormalizedText(nl, wallets);
+                if (m != null) return m;
+            }
         }
-        return wallets.get(0);
+
+        // 2. Fallback: scan entire OCR text excluding beneficiary lines
+        StringBuilder filtered = new StringBuilder();
+        for (String rawLine : lines) {
+            String nl = normalizeNoAccent(rawLine);
+            if (nl.contains("ngan hang nhan") || nl.contains("nguoi thu huong")
+                    || nl.contains("tai khoan nhan") || nl.contains("den tai khoan")) {
+                continue;
+            }
+            filtered.append(nl).append('\n');
+        }
+        String scanText = filtered.length() > 0 ? filtered.toString() : normAll;
+        return matchWalletInNormalizedText(scanText, wallets);
+    }
+
+    private static Wallet matchWalletInNormalizedText(String normText, List<Wallet> wallets) {
+        // Check e-wallets and banks BEFORE cash so "Thanh toán: MoMo" never loses to cash
+        for (Wallet w : wallets) {
+            if ("CASH".equalsIgnoreCase(w.getType())) continue;
+            if (walletMatchesText(w, normText)) return w;
+        }
+        for (Wallet w : wallets) {
+            if (!"CASH".equalsIgnoreCase(w.getType())) continue;
+            if (normText.contains("tien mat") || normText.contains("cash")) return w;
+        }
+        return null;
+    }
+
+    private static boolean walletMatchesText(Wallet w, String normText) {
+        String wn = normalizeNoAccent(w.getName());
+        if (wn.isEmpty()) return false;
+        if (normText.contains(wn)) return true;
+
+        String core = wn.replaceFirst("^(vi|tai khoan|tk)\\s+", "").trim();
+        if (core.length() >= 3 && !core.equals("ca nhan") && !core.equals("cash") && normText.contains(core)) {
+            return true;
+        }
+        if (wn.contains("momo")) {
+            return normText.contains("momo") || normText.contains("mo mo")
+                    || normText.contains("m0mo") || normText.contains("mom0");
+        }
+        if (wn.contains("zalo")) {
+            return normText.contains("zalopay") || normText.contains("zalo pay") || normText.contains("zal0pay");
+        }
+        if (wn.contains("vietcombank") || wn.contains("vcb")) {
+            return normText.contains("vietcombank") || normText.contains("vcb") || normText.contains("digibank");
+        }
+        return false;
     }
 
     private static String normalizeNoAccent(String s) {

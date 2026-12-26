@@ -94,6 +94,7 @@ export default function ReceiptScannerModal({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const resetState = useCallback(() => {
     setPreviewUrl((prev) => {
@@ -117,9 +118,10 @@ export default function ReceiptScannerModal({
   }, [activeWallets, categories]);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       resetState();
     }
+    wasOpenRef.current = isOpen;
   }, [isOpen, resetState]);
 
   const handleProcessFile = useCallback(

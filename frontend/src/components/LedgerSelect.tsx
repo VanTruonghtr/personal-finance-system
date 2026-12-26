@@ -42,7 +42,8 @@ export function LedgerSelect({
 }: LedgerSelectProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
+  const desktopPopoverRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number }>({
     top: 0,
     left: 0,
@@ -83,7 +84,11 @@ export function LedgerSelect({
     };
     const onOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (rootRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+      if (
+        rootRef.current?.contains(target) ||
+        mobileSheetRef.current?.contains(target) ||
+        desktopPopoverRef.current?.contains(target)
+      ) {
         return;
       }
       setOpen(false);
@@ -146,7 +151,7 @@ export function LedgerSelect({
               className="sm:hidden fixed inset-0 bg-black/40 z-[70] flex items-end"
             >
               <div
-                ref={popoverRef}
+                ref={mobileSheetRef}
                 onClick={(e) => e.stopPropagation()}
                 className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl max-h-[75dvh] flex flex-col"
               >
@@ -201,7 +206,7 @@ export function LedgerSelect({
 
             {/* Desktop Fixed Portal Popover (never clipped by modal scroll containers) */}
             <div
-              ref={popoverRef}
+              ref={desktopPopoverRef}
               role="listbox"
               style={{
                 position: 'fixed',
@@ -269,7 +274,8 @@ function formatDisplayDate(iso: string): string {
 export function LedgerDatePicker({ value, onChange, allowClear = false }: LedgerDatePickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
+  const desktopPopoverRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({
     top: 0,
     left: 0,
@@ -328,7 +334,11 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
     };
     const onOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (rootRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+      if (
+        rootRef.current?.contains(target) ||
+        mobileSheetRef.current?.contains(target) ||
+        desktopPopoverRef.current?.contains(target)
+      ) {
         return;
       }
       setOpen(false);
@@ -498,7 +508,7 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
               className="sm:hidden fixed inset-0 bg-black/40 z-[75] flex items-end"
             >
               <div
-                ref={popoverRef}
+                ref={mobileSheetRef}
                 onClick={(e) => e.stopPropagation()}
                 className="sheet-slide-up w-full bg-white rounded-t-2xl border-t border-black/[0.09] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
               >
@@ -508,7 +518,7 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
             </div>
 
             <div
-              ref={popoverRef}
+              ref={desktopPopoverRef}
               style={{
                 position: 'fixed',
                 top: pos.top,
