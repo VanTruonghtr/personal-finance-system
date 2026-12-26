@@ -820,7 +820,10 @@ export default function App() {
         type: txType,
         amount: amt,
         description: txDescription.trim(),
-        transactionDate: txDate || undefined,
+        transactionDate:
+          !editingTxId && txDate && /^\d{4}-\d{2}-\d{2}$/.test(txDate)
+            ? `${txDate}T${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}:00`
+            : txDate || undefined,
       };
       if (editingTxId) await axiosClient.put('/transactions/' + editingTxId, payload);
       else await axiosClient.post('/transactions', payload);

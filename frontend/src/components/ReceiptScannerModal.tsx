@@ -29,6 +29,49 @@ const parseInputMoney = (val: string) => {
 const formatVND = (n: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
 
+const getCurrentLocalHHmm = () => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+};
+
+const padHHmm = (h: string, m: string) => `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
+
+const normalizeNoAccent = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+
+function extractTimeFromOcr(text: string): string {
+  if (!text) return '';
+  const dateThenTime = /(?:\d{1,2}[/\-.]\d{1,2}[/\-.]20\d{2}|20\d{2}[/\-.]\d{1,2}[/\-.]\d{1,2})[\s,\-T]+([01]?\d|2[0-3])\s*:\s*([0-5]\d)(?:\s*:\s*[0-5]\d)?/;
+  const m1 = text.match(dateThenTime);
+  if (m1) return padHHmm(m1[1], m1[2]);
+
+  const timeThenDate = /(?<!\d)([01]?\d|2[0-3])\s*:\s*([0-5]\d)(?:\s*:\s*[0-5]\d)?[\s,\-]+(?:\d{1,2}[/\-.]\d{1,2}[/\-.]20\d{2}|20\d{2}[/\-.]\d{1,2}[/\-.]\d{1,2})/;
+  const m2 = text.match(timeThenDate);
+  if (m2) return padHHmm(m2[1], m2[2]);
+
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const timePattern = /(?<![\d:])([01]?\d|2[0-3])\s*:\s*([0-5]\d)(?:\s*:\s*[0-5]\d)?(?![\d:])/;
+  for (const line of lines) {
+    const nl = normalizeNoAccent(line);
+    if (nl.includes('gio') || nl.includes('thoi gian') || nl.includes('ngay') || nl.includes('luc ') || nl.includes('time') || nl.includes('date')) {
+      const m = line.match(timePattern);
+      if (m) return padHHmm(m[1], m[2]);
+    }
+  }
+  for (const line of lines) {
+    const nl = normalizeNoAccent(line);
+    if (nl.includes('hotline') || nl.includes('sdt') || nl.includes('tel:') || nl.includes('dt:') || nl.includes('mst')) continue;
+    const m = line.match(timePattern);
+    if (m) return padHHmm(m[1], m[2]);
+  }
+  return '';
+}
+
 async function preprocessImageForOcr(file: File): Promise<{ blob: Blob; previewUrl: string }> {
   const previewUrl = URL.createObjectURL(file);
   return new Promise((resolve) => {
@@ -187,7 +230,7 @@ export default function ReceiptScannerModal({
         if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
           setTxTime(parsed.transactionTime);
         } else {
-          setTxTime('');
+          setTxTime(extractTimeFromOcr(extractedText));
         }
         if (parsed?.walletId && activeWallets.some((w) => w.id === parsed.walletId)) {
           setWalletId(parsed.walletId);
@@ -264,6 +307,8 @@ export default function ReceiptScannerModal({
       if (parsed?.transactionDate) setTxDate(parsed.transactionDate);
       if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
         setTxTime(parsed.transactionTime);
+      } else {
+        setTxTime(extractTimeFromOcr(rawOcrText));
       }
       if (parsed?.walletId) setWalletId(parsed.walletId);
       if (parsed?.categoryId) setCategoryId(parsed.categoryId);
@@ -288,7 +333,8 @@ export default function ReceiptScannerModal({
     setSaving(true);
     setError('');
     try {
-      const fullTransactionDate = /^\d{2}:\d{2}$/.test(txTime) ? `${txDate}T${txTime}:00` : txDate;
+      const effectiveTime = /^\d{2}:\d{2}$/.test(txTime) ? txTime : getCurrentLocalHHmm();
+      const fullTransactionDate = `${txDate}T${effectiveTime}:00`;
       await axiosClient.post('/transactions', {
         walletId: Number(walletId),
         targetWalletId: null,
