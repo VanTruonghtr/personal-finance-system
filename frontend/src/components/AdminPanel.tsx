@@ -4,6 +4,7 @@ import { Shield, Server, Users, Cpu, Plus, Trash2, Lock, RefreshCw, Pencil, Chec
 import { LEDGER_CATEGORY_PALETTE, resolveCategoryColor } from '../utils/ledgerColors';
 import { LedgerSelect } from './LedgerSelect';
 import { ConfirmModal } from './FeedbackUI';
+import { CategoryIconBadge, CategoryIconPicker, resolveCategoryIconKey } from './CategoryIcon';
 
 interface AdminPanelProps {
   onCategoriesChanged?: () => Promise<void> | void;
@@ -32,12 +33,14 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
   const [name, setName] = useState('');
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [color, setColor] = useState<string>(LEDGER_CATEGORY_PALETTE[0]);
+  const [icon, setIcon] = useState<string>('tag');
   const [submitting, setSubmitting] = useState(false);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const [editType, setEditType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [editColor, setEditColor] = useState<string>(LEDGER_CATEGORY_PALETTE[0]);
+  const [editIcon, setEditIcon] = useState<string>('tag');
 
   const [catFilter, setCatFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
   const [pendingDelete, setPendingDelete] = useState<{ id: number; name: string } | null>(null);
@@ -74,9 +77,11 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
     setSubmitting(true);
     setActionError('');
     try {
-      await axiosClient.post('/admin/default-categories', { name: name.trim(), type, color });
+      const resolvedIcon = resolveCategoryIconKey(name.trim(), icon, type);
+      await axiosClient.post('/admin/default-categories', { name: name.trim(), type, color, icon: resolvedIcon });
       const createdName = name.trim();
       setName('');
+      setIcon('tag');
       await loadData(true);
       await onCategoriesChanged?.();
       onNotify?.(`Đã thêm danh mục mặc định "${createdName}"`, 'success');
@@ -94,6 +99,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
     setEditName(c.name || '');
     setEditType(c.type === 'INCOME' ? 'INCOME' : 'EXPENSE');
     setEditColor(resolveCategoryColor(c.name, c.color, c.type));
+    setEditIcon(resolveCategoryIconKey(c.name, c.icon, c.type));
     setActionError('');
   };
 
@@ -111,6 +117,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
         name: editName.trim(),
         type: editType,
         color: editColor,
+        icon: editIcon,
       });
       setEditingId(null);
       await loadData(true);
@@ -263,7 +270,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
               Các danh mục dùng chung hiển thị cho toàn bộ tài khoản mới và người dùng chưa tùy chỉnh riêng.
             </p>
           </div>
-          <div className="inline-flex items-center p-1 rounded-xl bg-[#f0efea] text-xs">
+          <div className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex items-center p-1 rounded-xl bg-[#f0efea] text-xs">
             {[
               { id: 'ALL', label: `Tất cả (${defaultCats.length})` },
               { id: 'EXPENSE', label: `Khoản Chi (${expenseCount})` },
@@ -274,7 +281,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
                 type="button"
                 onClick={() => setCatFilter(tab.id as any)}
                 className={
-                  'px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer tabular-nums ' +
+                  'px-2 sm:px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer tabular-nums truncate text-center ' +
                   (catFilter === tab.id ? 'bg-white text-[#141413] shadow-2xs' : 'text-[#575753] hover:text-[#141413]')
                 }
               >
@@ -298,7 +305,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
               onChange={(e) => setName(e.target.value)}
               placeholder="Tên danh mục mặc định mới..."
               required
-              className="flex-1 min-h-[42px] px-3.5 py-2 bg-white rounded-lg text-sm text-[#141413] border border-black/[0.09] focus:outline-none focus:border-[#141413]"
+              className="flex-1 min-w-0 min-h-[42px] px-3.5 py-2 bg-white rounded-lg text-sm text-[#141413] border border-black/[0.09] focus:outline-none focus:border-[#141413]"
             />
             <div className="sm:w-44">
               <LedgerSelect
@@ -330,7 +337,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
                   onClick={() => setColor(swatch)}
                   aria-label={`Chọn màu ${swatch}`}
                   className={
-                    'w-6 h-6 rounded-full cursor-pointer transition-transform ' +
+                    'w-7 h-7 rounded-full cursor-pointer transition-transform ' +
                     (color === swatch ? 'ring-2 ring-offset-2 ring-[#141413] scale-110' : 'hover:scale-105')
                   }
                   style={{ backgroundColor: swatch }}
@@ -338,6 +345,14 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
               ))}
             </div>
           </div>
+
+          <CategoryIconPicker
+            value={icon}
+            onChange={setIcon}
+            color={color}
+            name={name}
+            type={type}
+          />
         </form>
 
         {filteredCats.length === 0 ? (
@@ -350,7 +365,7 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
               const isEditing = editingId === c.id;
               if (isEditing) {
                 return (
-                  <div key={c.id} className="p-3.5 rounded-xl bg-white border border-[#141413]/25 shadow-xs space-y-2.5">
+                  <div key={c.id} className="sm:col-span-2 p-3.5 rounded-xl bg-white border border-[#141413]/25 shadow-xs space-y-2.5">
                     <input
                       type="text"
                       value={editName}
@@ -375,13 +390,21 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
                           onClick={() => setEditColor(swatch)}
                           aria-label={`Chọn màu ${swatch}`}
                           className={
-                            'w-5 h-5 rounded-full cursor-pointer ' +
+                            'w-6 h-6 rounded-full cursor-pointer ' +
                             (editColor === swatch ? 'ring-2 ring-offset-1 ring-[#141413]' : '')
                           }
                           style={{ backgroundColor: swatch }}
                         />
                       ))}
                     </div>
+                    <CategoryIconPicker
+                      value={editIcon}
+                      onChange={setEditIcon}
+                      color={editColor}
+                      name={editName}
+                      type={editType}
+                      compact
+                    />
                     <div className="flex items-center justify-end gap-1.5 pt-1">
                       <button
                         type="button"
@@ -405,10 +428,13 @@ export default function AdminPanel({ onCategoriesChanged, onNotify }: AdminPanel
 
               return (
                 <div key={c.id} className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-3 h-3 rounded-full shrink-0"
-                      style={{ backgroundColor: resolveCategoryColor(c.name, c.color, c.type) }}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <CategoryIconBadge
+                      name={c.name}
+                      icon={c.icon}
+                      color={c.color}
+                      type={c.type}
+                      size="md"
                     />
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#141413] truncate">{c.name}</div>

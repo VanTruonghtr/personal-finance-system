@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axiosClient from '../api/axiosClient';
-import { Zap, Check, Wallet as WalletIcon, Tag, ArrowRight, Calendar } from 'lucide-react';
+import { Zap, Check, Wallet as WalletIcon, Tag, ArrowRight, Calendar, ScanLine } from 'lucide-react';
 import type { Wallet } from '../types/finance';
 import { LedgerSelect } from './LedgerSelect';
 import { resolveCategoryColor } from '../utils/ledgerColors';
+import VoiceInputButton from './VoiceInputButton';
 
 interface QuickParseBarProps {
   wallets: Wallet[];
   categories: any[];
   hasTransactions?: boolean;
   onCreated: () => Promise<void> | void;
+  onOpenReceiptScanner?: () => void;
 }
 
 interface ParsedPreview {
@@ -38,7 +40,7 @@ const SAMPLE_PROMPTS = [
   'Cafe Highlands 55k',
 ];
 
-export default function QuickParseBar({ wallets, categories, hasTransactions = true, onCreated }: QuickParseBarProps) {
+export default function QuickParseBar({ wallets, categories, hasTransactions = true, onCreated, onOpenReceiptScanner }: QuickParseBarProps) {
   const [text, setText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -170,14 +172,31 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
             </kbd>
           )}
         </div>
-        <button
-          type="submit"
-          disabled={submitting || !text.trim() || (preview !== null && !preview.valid)}
-          className="px-4 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-        >
-          {submitting ? 'Đang lưu...' : 'Ghi nhanh'}
-          <ArrowRight className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+          <VoiceInputButton
+            onTranscript={(spoken) => setText(spoken)}
+            onError={(msg) => setFeedback({ ok: false, msg })}
+          />
+          {onOpenReceiptScanner && (
+            <button
+              type="button"
+              onClick={onOpenReceiptScanner}
+              title="Quét ảnh hóa đơn hoặc biên lai chuyển khoản"
+              className="min-h-[42px] px-2.5 sm:px-3 py-2 rounded-lg bg-white hover:bg-[#f0efea] border border-black/[0.09] text-[#141413] text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+            >
+              <ScanLine className="w-4 h-4 text-[#1F5F5B]" />
+              <span className="whitespace-nowrap">Quét bill</span>
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={submitting || !text.trim() || (preview !== null && !preview.valid)}
+            className="min-h-[42px] flex-1 sm:flex-none px-3.5 sm:px-4 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            {submitting ? 'Đang lưu...' : 'Ghi nhanh'}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
       </form>
 
       {preview && (
@@ -207,6 +226,7 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
                 onChange={(v) => setOverrideWalletId(Number(v))}
                 title="Chọn ví ghi nhận"
                 compact
+                className="max-w-full min-w-0"
                 icon={<WalletIcon className="w-3 h-3 text-[#575753]" />}
                 options={wallets
                   .filter((w) => w.status !== 'INACTIVE' || w.id === preview.walletId)
@@ -221,6 +241,7 @@ export default function QuickParseBar({ wallets, categories, hasTransactions = t
                 onChange={(v) => setOverrideCategoryId(v ? Number(v) : '')}
                 title="Chọn danh mục"
                 compact
+                className="max-w-full min-w-0"
                 icon={<Tag className="w-3 h-3 text-[#575753]" />}
                 options={[
                   { value: '', label: 'Chưa phân loại' },

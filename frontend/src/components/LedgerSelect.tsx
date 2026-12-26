@@ -88,12 +88,15 @@ export function LedgerSelect({
       }
       setOpen(false);
     };
+    const onLock = () => setOpen(false);
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('finmind:lock', onLock);
     document.addEventListener('mousedown', onOutside);
     window.addEventListener('scroll', updatePos, true);
     window.addEventListener('resize', updatePos);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('finmind:lock', onLock);
       document.removeEventListener('mousedown', onOutside);
       window.removeEventListener('scroll', updatePos, true);
       window.removeEventListener('resize', updatePos);
@@ -112,7 +115,7 @@ export function LedgerSelect({
           (subtle
             ? 'bg-[#f0efea] hover:bg-[#e5e4de] border-black/[0.06] text-[#141413] '
             : 'bg-white hover:bg-[#fafaf8] border-black/[0.09] text-[#141413] ') +
-          (compact ? 'px-2.5 py-1.5 text-xs font-semibold' : 'px-3 py-2 text-xs sm:text-sm font-medium')
+          (compact ? 'min-h-[36px] px-2.5 py-1.5 text-xs font-semibold' : 'min-h-[42px] px-3 py-2 text-xs sm:text-sm font-medium')
         }
       >
         <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
@@ -140,7 +143,7 @@ export function LedgerSelect({
             {/* Mobile Bottom Sheet Picker */}
             <div
               onClick={() => setOpen(false)}
-              className="sm:hidden fixed inset-0 bg-black/40 z-[9990] flex items-end"
+              className="sm:hidden fixed inset-0 bg-black/40 z-[70] flex items-end"
             >
               <div
                 ref={popoverRef}
@@ -207,7 +210,7 @@ export function LedgerSelect({
                 left: pos.left,
                 width: pos.width,
               }}
-              className="hidden sm:block bg-white rounded-xl border border-black/[0.09] shadow-xl p-1.5 max-h-64 overflow-y-auto z-[9990] apple-popover-enter"
+              className="hidden sm:block bg-white rounded-xl border border-black/[0.09] shadow-xl p-1.5 max-h-64 overflow-y-auto z-[70] apple-popover-enter"
             >
               {options.map((opt) => {
                 const active = opt.value === value;
@@ -330,12 +333,15 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
       }
       setOpen(false);
     };
+    const onLock = () => setOpen(false);
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('finmind:lock', onLock);
     document.addEventListener('mousedown', onOutside);
     window.addEventListener('scroll', updatePos, true);
     window.addEventListener('resize', updatePos);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('finmind:lock', onLock);
       document.removeEventListener('mousedown', onOutside);
       window.removeEventListener('scroll', updatePos, true);
       window.removeEventListener('resize', updatePos);
@@ -449,33 +455,33 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
   );
 
   return (
-    <div ref={rootRef} className="relative space-y-2">
-      <div className="flex items-center gap-2">
+    <div ref={rootRef} className="relative space-y-2 min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2 bg-white hover:bg-[#fafaf8] border border-black/[0.09] rounded-lg text-sm font-medium text-[#141413] tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#141413]"
+          className="flex-1 min-h-[42px] min-w-[148px] whitespace-nowrap flex items-center justify-between gap-2 px-3.5 py-2 bg-white hover:bg-[#fafaf8] border border-black/[0.09] rounded-lg text-sm font-medium text-[#141413] tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#141413]"
         >
           <span className="inline-flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#575753]" />
+            <Calendar className="w-4 h-4 text-[#575753] shrink-0" />
             <span>{formatDisplayDate(value)}</span>
           </span>
-          <ChevronDown className={'w-4 h-4 text-[#575753] transition-transform ' + (open ? 'rotate-180' : '')} />
+          <ChevronDown className={'w-4 h-4 text-[#575753] shrink-0 transition-transform ' + (open ? 'rotate-180' : '')} />
         </button>
 
         {!allowClear && (
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => onChange(todayIso)}
-              className={'px-2.5 py-2 rounded-lg text-xs font-semibold border cursor-pointer ' + (value === todayIso ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#575753] border-black/[0.08]')}
+              className={'min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ' + (value === todayIso ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#575753] border-black/[0.08]')}
             >
               Hôm nay
             </button>
             <button
               type="button"
               onClick={() => onChange(yesterdayIso)}
-              className={'px-2.5 py-2 rounded-lg text-xs font-semibold border cursor-pointer ' + (value === yesterdayIso ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#575753] border-black/[0.08]')}
+              className={'min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ' + (value === yesterdayIso ? 'bg-[#141413] text-white border-[#141413]' : 'bg-[#f7f7f5] text-[#575753] border-black/[0.08]')}
             >
               Hôm qua
             </button>
@@ -489,7 +495,7 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
           <>
             <div
               onClick={() => setOpen(false)}
-              className="sm:hidden fixed inset-0 bg-black/40 z-[9995] flex items-end"
+              className="sm:hidden fixed inset-0 bg-black/40 z-[75] flex items-end"
             >
               <div
                 ref={popoverRef}
@@ -510,7 +516,7 @@ export function LedgerDatePicker({ value, onChange, allowClear = false }: Ledger
                 left: pos.left,
                 width: 288,
               }}
-              className="hidden sm:block bg-white rounded-xl border border-black/[0.09] shadow-xl p-3.5 z-[9995] apple-popover-enter"
+              className="hidden sm:block bg-white rounded-xl border border-black/[0.09] shadow-xl p-3.5 z-[75] apple-popover-enter"
             >
               {renderCalendarContent()}
             </div>

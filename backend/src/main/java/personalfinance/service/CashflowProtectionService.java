@@ -51,6 +51,7 @@ public class CashflowProtectionService {
         private Long categoryId;
         private String categoryName;
         private String color;
+        private String icon;
         private double currentLimit;
         private double currentSpent;
         private double avg3MonthSpent;
@@ -421,6 +422,7 @@ public class CashflowProtectionService {
                             .categoryId(c.getId())
                             .categoryName(c.getName())
                             .color(c.getColor())
+                            .icon(c.getIcon())
                             .currentLimit(limit)
                             .currentSpent(curSpent)
                             .avg3MonthSpent(Math.round(avg3))
@@ -440,6 +442,7 @@ public class CashflowProtectionService {
                     .categoryId(c.getId())
                     .categoryName(c.getName())
                     .color(c.getColor())
+                    .icon(c.getIcon())
                     .currentLimit(limit)
                     .currentSpent(curSpent)
                     .avg3MonthSpent(Math.round(avg3))
@@ -478,6 +481,7 @@ public class CashflowProtectionService {
                             .categoryId(offsetCat.getId())
                             .categoryName(offsetCat.getName())
                             .color(offsetCat.getColor())
+                            .icon(offsetCat.getIcon())
                             .currentLimit(limit)
                             .currentSpent(spent)
                             .avg3MonthSpent(Math.round(avg3))

@@ -84,7 +84,8 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
           <button
             type="button"
             onClick={handleClose}
-            className="p-1 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer"
+            aria-label="Đóng cửa sổ đổi mật khẩu"
+            className="p-2 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -144,14 +145,14 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 text-sm text-[#575753] hover:bg-[#f0efea] rounded-lg cursor-pointer"
+              className="min-h-[42px] px-4 py-2 text-sm text-[#575753] hover:bg-[#f0efea] rounded-lg cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 text-sm bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg font-medium cursor-pointer disabled:opacity-60"
+              className="min-h-[42px] px-4 py-2 text-sm bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg font-medium cursor-pointer disabled:opacity-60"
             >
               {loading ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
             </button>

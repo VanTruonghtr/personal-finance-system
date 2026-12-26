@@ -208,7 +208,7 @@ export default function AuthPage({ onLoginSuccess }: AuthPageProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f7f7f5] p-4">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-[#f7f7f5] p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]">
       <div className="w-full max-w-md bg-white apple-tab-enter rounded-xl shadow-xs border border-black/[0.09] p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-[#141413] text-white flex items-center justify-center shrink-0">

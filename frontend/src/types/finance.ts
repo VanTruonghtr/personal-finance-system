@@ -36,4 +36,5 @@ export interface TransactionItem {
   categoryId?: number;
   categoryName?: string;
   categoryColor?: string;
+  categoryIcon?: string;
 }

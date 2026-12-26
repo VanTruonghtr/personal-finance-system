@@ -4,10 +4,13 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import personalfinance.PersonalFinanceBackendApplication;
 import personalfinance.entity.Transaction;
 import personalfinance.security.CurrentUserService;
+import personalfinance.service.GroqAiService;
 import personalfinance.service.QuickParseService;
+import personalfinance.service.ReceiptParseService;
 import personalfinance.service.StatementImportService;
 import personalfinance.service.TransactionService;
 
@@ -25,6 +28,8 @@ public class TransactionController {
 
     private final TransactionService transactionService;
     private final QuickParseService quickParseService;
+    private final ReceiptParseService receiptParseService;
+    private final GroqAiService groqAiService;
     private final StatementImportService statementImportService;
     private final CurrentUserService currentUserService;
 
@@ -53,6 +58,11 @@ public class TransactionController {
     }
 
     @Data
+    public static class ReceiptParseRequest {
+        private String ocrText;
+    }
+
+    @Data
     public static class ImportBatchRequest {
         private Long defaultWalletId;
         private Boolean skipDuplicates;
@@ -72,6 +82,38 @@ public class TransactionController {
     public ResponseEntity<QuickParseService.QuickParseResult> previewQuickParse(@RequestBody QuickParseRequest req) {
         Long userId = currentUserService.getCurrentUserId();
         return ResponseEntity.ok(quickParseService.parseForUser(req.getText(), userId));
+    }
+
+    @PostMapping("/receipt-parse")
+    public ResponseEntity<ReceiptParseService.ReceiptParseResult> parseReceipt(@RequestBody ReceiptParseRequest req) {
+        Long userId = currentUserService.getCurrentUserId();
+        return ResponseEntity.ok(receiptParseService.parseReceiptText(req != null ? req.getOcrText() : null, userId));
+    }
+
+    @PostMapping("/voice-transcribe")
+    public ResponseEntity<?> transcribeVoice(@RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Không nhận được dữ liệu ghi âm"));
+        }
+        if (file.getSize() > 10 * 1024 * 1024) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Đoạn ghi âm quá lớn (tối đa 10MB)"));
+        }
+        try {
+            Long userId = currentUserService.getCurrentUserId();
+            GroqAiService.AiReply reply = groqAiService.transcribeAudio(file.getBytes(), file.getOriginalFilename());
+            if (!reply.isFromGroq() || reply.getAnswer() == null) {
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", reply.getErrorReason() != null ? reply.getErrorReason() : "Không nhận diện được giọng nói"
+                ));
+            }
+            QuickParseService.QuickParseResult parsed = quickParseService.parseForUser(reply.getAnswer(), userId);
+            return ResponseEntity.ok(Map.of(
+                    "transcript", reply.getAnswer(),
+                    "parsed", parsed
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Không thể xử lý tệp âm thanh"));
+        }
     }
 
     @PostMapping("/quick-parse")

@@ -16,7 +16,7 @@
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon.svg",
+      "src": "/pwa-maskable.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'htr-finmind-pwa-v3';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/pwa-icon.svg', '/favicon.svg'];
+const CACHE_NAME = 'htr-finmind-pwa-v4';
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/pwa-icon.svg', '/pwa-maskable.svg', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

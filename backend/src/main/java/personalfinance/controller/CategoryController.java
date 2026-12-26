@@ -39,8 +39,16 @@ public class CategoryController {
     public static class CategoryRequest {
         private String name;
         private String type;
+        private String icon;
         private String color;
         private Double budgetLimit;
+    }
+
+    private static String sanitizeIcon(String rawIcon) {
+        if (rawIcon == null) return null;
+        String trimmed = rawIcon.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty() || trimmed.length() > 50) return null;
+        return trimmed.matches("^[a-z0-9-]+$") ? trimmed : null;
     }
 
     private static double normalizeBudgetLimit(Double rawLimit, String normType) {
@@ -79,10 +87,13 @@ public class CategoryController {
                 .findFirst()
                 .orElse(null);
 
+        String resolvedIcon = sanitizeIcon(req.getIcon());
         Category cat = Category.builder()
                 .name(trimmedName)
                 .type(normType)
-                .icon(matchingDefault != null && matchingDefault.getIcon() != null ? matchingDefault.getIcon() : "tag")
+                .icon(resolvedIcon != null
+                        ? resolvedIcon
+                        : (matchingDefault != null && matchingDefault.getIcon() != null ? matchingDefault.getIcon() : "tag"))
                 .color(req.getColor() != null && !req.getColor().isBlank()
                         ? req.getColor().trim()
                         : (matchingDefault != null && matchingDefault.getColor() != null ? matchingDefault.getColor() : "#1F5F5B"))
@@ -138,6 +149,8 @@ public class CategoryController {
             if (req.getType() != null && !req.getType().isBlank()) {
                 personalCopy.setType("INCOME".equalsIgnoreCase(req.getType().trim()) ? "INCOME" : "EXPENSE");
             }
+            String reqIcon = sanitizeIcon(req.getIcon());
+            if (reqIcon != null) personalCopy.setIcon(reqIcon);
             if (req.getColor() != null && !req.getColor().isBlank()) personalCopy.setColor(req.getColor().trim());
             if (req.getBudgetLimit() != null) {
                 personalCopy.setBudgetLimit(normalizeBudgetLimit(req.getBudgetLimit(), personalCopy.getType()));
@@ -156,6 +169,8 @@ public class CategoryController {
         if (req.getType() != null && !req.getType().isBlank()) {
             cat.setType("INCOME".equalsIgnoreCase(req.getType().trim()) ? "INCOME" : "EXPENSE");
         }
+        String reqIcon = sanitizeIcon(req.getIcon());
+        if (reqIcon != null) cat.setIcon(reqIcon);
         if (req.getColor() != null && !req.getColor().isBlank()) cat.setColor(req.getColor().trim());
         if (req.getBudgetLimit() != null) {
             cat.setBudgetLimit(normalizeBudgetLimit(req.getBudgetLimit(), cat.getType()));

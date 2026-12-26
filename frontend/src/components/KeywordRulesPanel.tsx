@@ -3,6 +3,7 @@ import axiosClient from '../api/axiosClient';
 import { Tag, Plus, Trash2 } from 'lucide-react';
 import { resolveCategoryColor } from '../utils/ledgerColors';
 import { LedgerSelect } from './LedgerSelect';
+import { CategoryIconBadge } from './CategoryIcon';
 
 interface KeywordRulesPanelProps {
   categories: any[];
@@ -80,7 +81,7 @@ export default function KeywordRulesPanel({ categories }: KeywordRulesPanelProps
           onChange={(e) => setKeyword(e.target.value)}
           placeholder='Từ khóa (VD: Grab, Xăng, Trà sữa...)'
           required
-          className="flex-1 min-h-[42px] px-4 py-2 bg-[#f7f7f5] focus:bg-white border border-black/[0.08] rounded-xl text-sm text-[#141413] focus:outline-none focus:border-[#141413]"
+          className="flex-1 min-w-0 min-h-[42px] px-4 py-2 bg-[#f7f7f5] focus:bg-white border border-black/[0.08] rounded-xl text-sm text-[#141413] focus:outline-none focus:border-[#141413]"
         />
         <div className="sm:w-56">
           <LedgerSelect
@@ -112,11 +113,17 @@ export default function KeywordRulesPanel({ categories }: KeywordRulesPanelProps
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {rules.map((r) => (
             <div key={r.id} className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-[#141413] truncate">“{r.keyword}”</div>
-                <div className="flex items-center gap-1.5 text-xs text-[#575753] mt-0.5">
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: resolveCategoryColor(r.category?.name, r.category?.color, r.category?.type) }} />
-                  <span className="truncate">{r.category?.name}</span>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CategoryIconBadge
+                  name={r.category?.name}
+                  icon={r.category?.icon}
+                  color={r.category?.color}
+                  type={r.category?.type}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[#141413] truncate">“{r.keyword}”</div>
+                  <div className="text-xs text-[#575753] mt-0.5 truncate">{r.category?.name}</div>
                 </div>
               </div>
               <button

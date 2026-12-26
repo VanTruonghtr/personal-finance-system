@@ -1,5 +1,5 @@
 import { Flame, ShieldCheck, ShieldAlert, TrendingUp, AlertTriangle, Clock, SlidersHorizontal } from 'lucide-react';
-import { resolveCategoryColor } from '../utils/ledgerColors';
+import { CategoryIconBadge } from './CategoryIcon';
 
 interface AnalyticsWidgetsProps {
   analytics: any;
@@ -150,7 +150,7 @@ export default function AnalyticsWidgets({ analytics, loading, transactions = []
             </div>
             <div className="relative w-full h-3 bg-black/[0.08] rounded-full overflow-hidden">
               <div
-                className={'h-full rounded-full transition-all duration-700 ' + st.bar}
+                className={'h-full rounded-full transition-[width] duration-500 ' + st.bar}
                 style={{ width: `${Math.min(analytics.overallSpentPct, 100)}%` }}
               />
               <div
@@ -183,7 +183,7 @@ export default function AnalyticsWidgets({ analytics, loading, transactions = []
               {analytics.categoryBurnRates.map((b: any) => (
                 <div key={b.categoryId} className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-lg bg-[#f7f7f5]">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: resolveCategoryColor(b.categoryName, b.color, 'EXPENSE') }} />
+                    <CategoryIconBadge name={b.categoryName} icon={b.icon} color={b.color} type="EXPENSE" size="xs" />
                     <span className="font-semibold text-[#141413] truncate">{b.categoryName}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

@@ -9,8 +9,8 @@
   --ledger-muted: #8a8a84;
   --ledger-border: rgba(20, 20, 19, 0.09);
   --ledger-border-strong: rgba(20, 20, 19, 0.16);
-  --ledger-accent: #0f766e;
-  --ledger-accent-hover: #0d5f59;
+  --ledger-accent: #1f5f5b;
+  --ledger-accent-hover: #174946;
   --ledger-ease: cubic-bezier(0.2, 0, 0, 1);
   --ledger-shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
   --ledger-shadow-md: 0 6px 20px -6px rgba(20, 20, 19, 0.1);
@@ -35,6 +35,7 @@ body {
 
 .tabular-nums,
 table td,
+strong,
 [class*="font-bold"],
 [class*="font-extrabold"],
 [class*="font-semibold"] {
@@ -104,7 +105,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--ledger-accent) !important;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+  box-shadow: 0 0 0 3px rgba(31, 95, 91, 0.14);
 }
 
 ::-webkit-scrollbar {
@@ -278,7 +279,9 @@ div[class*="fixed"][class*="inset-0"][class*="bg-black"] > div:not(.sheet-slide-
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -329,7 +332,7 @@ table th {
 
   main {
     min-width: 0 !important;
-    padding-bottom: 6rem !important;
+    padding-bottom: calc(6.75rem + env(safe-area-inset-bottom)) !important;
   }
 }
 

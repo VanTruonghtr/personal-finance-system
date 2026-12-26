@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ShieldAlert, ShieldCheck, ArrowRightLeft, CalendarClock, SlidersHorizontal, Bot, Check } from 'lucide-react';
-import { resolveCategoryColor } from '../utils/ledgerColors';
+import { CategoryIconBadge } from './CategoryIcon';
 
 interface CashflowProtectionCardProps {
   plan: any;
@@ -29,6 +29,10 @@ export default function CashflowProtectionCard({
   const [horizon, setHorizon] = useState<'current' | 'future'>('current');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [appliedKeys, setAppliedKeys] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setAppliedKeys({});
+  }, [plan?.month]);
 
   if (!plan) return null;
 
@@ -132,7 +136,7 @@ export default function CashflowProtectionCard({
               <div className="text-[11px] font-medium text-[#575753]">
                 {plan.overrunAmount > 0 ? 'Đã vượt hạn mức' : 'Dự phóng vượt'}
               </div>
-              <div className={'text-sm sm:text-base font-bold mt-1 tabular-nums ' + (overrunDisplay > 0 ? 'text-[#B9382C]' : 'text-[#1F5F5B]')}>
+              <div className={'text-sm sm:text-base font-bold mt-1 tabular-nums truncate ' + (overrunDisplay > 0 ? 'text-[#B9382C]' : 'text-[#1F5F5B]')}>
                 {overrunDisplay > 0 ? formatVND(overrunDisplay) : '0 ₫'}
               </div>
               <div className="text-[11px] text-[#8a8a84] mt-0.5">
@@ -142,7 +146,7 @@ export default function CashflowProtectionCard({
 
             <div className="p-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
               <div className="text-[11px] font-medium text-[#575753]">Định kỳ cần khóa lại</div>
-              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums">
+              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums truncate">
                 {formatVND(plan.upcomingRecurringInMonth || 0)}
               </div>
               <div className="text-[11px] text-[#8a8a84] mt-0.5">
@@ -152,7 +156,7 @@ export default function CashflowProtectionCard({
 
             <div className="p-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
               <div className="text-[11px] font-medium text-[#575753]">Chi an toàn mới / ngày</div>
-              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums">
+              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums truncate">
                 {plan.effectiveBudget > 0 ? formatVND(plan.protectedSafeDaily || 0) : '—'}
               </div>
               {plan.dailyCutNeeded > 0 ? (
@@ -198,7 +202,7 @@ export default function CashflowProtectionCard({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div className="p-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
               <div className="text-[11px] font-medium text-[#575753]">Ngân sách đề xuất tháng sau</div>
-              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums">
+              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums truncate">
                 {formatVND(plan.nextMonthRecommendedBudget || 0)}
               </div>
               {canApplyMonthly && (
@@ -216,7 +220,7 @@ export default function CashflowProtectionCard({
 
             <div className="p-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
               <div className="text-[11px] font-medium text-[#575753]">Định kỳ cố định đầu tháng</div>
-              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums">
+              <div className="text-sm sm:text-base font-bold text-[#141413] mt-1 tabular-nums truncate">
                 {formatVND(plan.nextMonthFixedRecurring || 0)}
               </div>
               <div className="text-[11px] text-[#8a8a84] mt-0.5">Khóa trước khi chi sinh hoạt</div>
@@ -224,7 +228,7 @@ export default function CashflowProtectionCard({
 
             <div className="p-3 rounded-xl bg-[#f7f7f5] border border-black/[0.06]">
               <div className="text-[11px] font-medium text-[#575753]">Quỹ đệm dự phòng (10%)</div>
-              <div className="text-sm sm:text-base font-bold text-[#1F5F5B] mt-1 tabular-nums">
+              <div className="text-sm sm:text-base font-bold text-[#1F5F5B] mt-1 tabular-nums truncate">
                 {formatVND(plan.emergencyBufferAmount || 0)}
               </div>
               <div className="text-[11px] text-[#8a8a84] mt-0.5">Đỡ khoản phát sinh bất ngờ</div>
@@ -256,9 +260,12 @@ export default function CashflowProtectionCard({
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: resolveCategoryColor(s.categoryName, s.color, 'EXPENSE') }}
+                          <CategoryIconBadge
+                            name={s.categoryName}
+                            icon={s.icon}
+                            color={s.color}
+                            type="EXPENSE"
+                            size="xs"
                           />
                           <span className="font-semibold text-xs sm:text-sm text-[#141413]">{s.categoryName}</span>
                           <span className="text-xs text-[#575753] tabular-nums">

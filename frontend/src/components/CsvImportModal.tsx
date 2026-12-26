@@ -327,7 +327,7 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
               <p className="text-xs text-[#575753]">Tự động ánh xạ cột, gán danh mục theo từ khóa và phát hiện trùng lặp</p>
             </div>
           </div>
-          <button type="button" onClick={handleClose} className="p-1.5 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer">
+          <button type="button" onClick={handleClose} aria-label="Đóng cửa sổ nhập sao kê" className="p-2 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -350,14 +350,14 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                   <p className="text-xs text-[#575753] mt-0.5">Hỗ trợ tệp CSV UTF-8 và bảng tính Excel xuất trực tiếp từ ngân hàng / ví điện tử</p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <label className="px-4 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold cursor-pointer">
+                  <label className="min-h-[40px] inline-flex items-center px-4 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-xs font-semibold cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#1F5F5B]">
                     Chọn tệp CSV / Excel
-                    <input type="file" accept=".csv,.xlsx,.xls,.txt" onChange={handleFileChange} className="hidden" />
+                    <input type="file" accept=".csv,.xlsx,.xls,.txt" onChange={handleFileChange} className="sr-only" />
                   </label>
                   <button
                     type="button"
                     onClick={handleDownloadSample}
-                    className="px-4 py-2 rounded-lg bg-white border border-black/[0.09] hover:bg-[#f0efea] text-[#141413] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-4 py-2 rounded-lg bg-white border border-black/[0.09] hover:bg-[#f0efea] text-[#141413] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" /> Tải file CSV mẫu
                   </button>
@@ -467,13 +467,13 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-[#141413] truncate">{row.description || '(Trống mô tả)'}</span>
                         {!row.valid && (
-                          <span className="px-2 py-0.5 rounded-md bg-rose-100 text-[#B9382C] text-[10px] font-bold">
-                            KHÔNG HỢP LỆ
+                          <span className="px-2 py-0.5 rounded-md bg-rose-100 text-[#B9382C] text-[10px] font-semibold">
+                            Không hợp lệ
                           </span>
                         )}
                         {row.valid && row.duplicate && (
-                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-[#C4922B] text-[10px] font-bold">
-                            TRÙNG LẶP
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-[#C4922B] text-[10px] font-semibold">
+                            Trùng lặp
                           </span>
                         )}
                       </div>
@@ -525,8 +525,8 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
           {step === 'done' && commitResult && (
             <div className="py-8 text-center space-y-3">
               <CheckCircle2 className="w-12 h-12 text-[#1F5F5B] mx-auto" />
-              <div className="text-lg font-bold text-[#141413]">Đối soát & Nhập sao kê thành công!</div>
-              <div className="text-sm text-[#575753]">
+              <div className="text-lg font-bold text-[#141413]">Đối soát & Nhập sao kê thành công</div>
+              <div className="text-sm text-[#575753] tabular-nums">
                 Đã nhập <strong className="text-[#1F5F5B] tabular-nums">{commitResult.importedCount}</strong> giao dịch ({formatVND(commitResult.totalImportedAmount)})
                 {commitResult.skippedDuplicates > 0 && ` • Đã loại bỏ ${commitResult.skippedDuplicates} giao dịch trùng lặp`}.
               </div>
@@ -537,12 +537,12 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
         <div className="pt-4 border-t border-black/[0.06] flex justify-end gap-2 shrink-0">
           {step === 'upload' && (
             <>
-              <button type="button" onClick={handleClose} className="px-4 py-2 rounded-lg text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer">Hủy</button>
+              <button type="button" onClick={handleClose} className="min-h-[42px] px-4 py-2 rounded-lg text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer">Hủy</button>
               <button
                 type="button"
                 disabled={loading || rawRows.length === 0}
                 onClick={handlePreview}
-                className="px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
+                className="min-h-[42px] px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
               >
                 {loading ? 'Đang đối soát...' : 'Tiếp tục & Kiểm tra trùng lặp'}
               </button>
@@ -550,19 +550,19 @@ export default function CsvImportModal({ isOpen, onClose, wallets, categories, o
           )}
           {step === 'preview' && (
             <>
-              <button type="button" onClick={() => setStep('upload')} className="px-4 py-2 rounded-lg text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer">Quay lại</button>
+              <button type="button" onClick={() => setStep('upload')} className="min-h-[42px] px-4 py-2 rounded-lg text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer">Quay lại</button>
               <button
                 type="button"
                 disabled={loading || validNonDupCount === 0}
                 onClick={handleCommit}
-                className="px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
+                className="min-h-[42px] px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] disabled:opacity-40 text-white text-sm font-medium cursor-pointer"
               >
                 {loading ? 'Đang lưu...' : `Nhập ${validNonDupCount} giao dịch hợp lệ`}
               </button>
             </>
           )}
           {step === 'done' && (
-            <button type="button" onClick={handleClose} className="px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-sm font-medium cursor-pointer">Hoàn tất</button>
+            <button type="button" onClick={handleClose} className="min-h-[42px] px-5 py-2 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-sm font-medium cursor-pointer">Hoàn tất</button>
           )}
         </div>
       </div>

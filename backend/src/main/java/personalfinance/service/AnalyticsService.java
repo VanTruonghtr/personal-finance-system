@@ -33,6 +33,7 @@ public class AnalyticsService {
         private Long categoryId;
         private String categoryName;
         private String color;
+        private String icon;
         private double budgetLimit;
         private double spent;
         private double remaining;
@@ -252,6 +253,7 @@ public class AnalyticsService {
                     .categoryId(c.getId())
                     .categoryName(c.getName())
                     .color(c.getColor())
+                    .icon(c.getIcon())
                     .budgetLimit(limit)
                     .spent(spent)
                     .remaining(rem)

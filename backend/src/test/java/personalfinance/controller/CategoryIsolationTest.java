@@ -77,6 +77,7 @@ class CategoryIsolationTest {
 
         CategoryController.CategoryRequest req = new CategoryController.CategoryRequest();
         req.setBudgetLimit(5_000_000.0);
+        req.setIcon("coffee");
 
         ResponseEntity<?> response = categoryController.updateCategory(4L, req);
 
@@ -85,6 +86,8 @@ class CategoryIsolationTest {
         assertEquals(101L, saved.getId());
         assertEquals(10L, saved.getUser().getId());
         assertEquals(5_000_000.0, saved.getBudgetLimit());
+        assertEquals("coffee", saved.getIcon());
+        assertEquals("utensils", shared.getIcon());
         assertEquals(0.0, shared.getBudgetLimit());
 
         verify(transactionRepository).reassignCategoryForUser(10L, 4L, saved);

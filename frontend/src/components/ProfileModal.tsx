@@ -39,7 +39,9 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
     }).catch(() => {
       setFullName(user?.fullName || '');
     });
-  }, [isOpen, user]);
+    // Only refresh profile fields when modal opens; avoid wiping success toast right after save
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,7 +72,7 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
       };
       localStorage.setItem('user', JSON.stringify(updated));
       onUpdated(updated);
-      setSuccess('Đã lưu hồ sơ và ngân sách tổng tháng!');
+      setSuccess('Đã lưu hồ sơ và ngân sách tổng tháng');
       window.setTimeout(() => onClose(), 900);
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Cập nhật hồ sơ thất bại');
@@ -91,7 +93,7 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
           <h3 className="text-lg font-bold text-[#141413] flex items-center gap-2">
             <UserIcon className="w-5 h-5 text-[#141413]" /> Hồ sơ & Ngân sách tổng
           </h3>
-          <button type="button" onClick={onClose} className="p-1.5 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="Đóng hồ sơ" className="p-2 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -129,8 +131,8 @@ export default function ProfileModal({ isOpen, onClose, user, onUpdated }: Profi
             </p>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-[#575753] hover:bg-[#f0efea] rounded-lg cursor-pointer">Hủy</button>
-            <button type="submit" disabled={loading} className="px-5 py-2 text-sm bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg font-medium cursor-pointer disabled:opacity-50">
+            <button type="button" onClick={onClose} className="min-h-[42px] px-4 py-2 text-sm text-[#575753] hover:bg-[#f0efea] rounded-lg cursor-pointer">Hủy</button>
+            <button type="submit" disabled={loading} className="min-h-[42px] px-5 py-2 text-sm bg-[#141413] hover:bg-[#2a2a28] text-white rounded-lg font-medium cursor-pointer disabled:opacity-50">
               {loading ? 'Đang lưu...' : 'Lưu thay đổi'}
             </button>
           </div>
