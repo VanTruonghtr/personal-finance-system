@@ -55,7 +55,7 @@ public class ReceiptParseService {
     );
 
     private static final Pattern IGNORE_AMOUNT_LINE = Pattern.compile(
-            "(?i).*(tiền\\s*thừa|tien\\s*thua|tiền\\s*khách\\s*đưa|tien\\s*khach\\s*dua|change|số\\s*dư|so\\s*du|balance|số\\s*tài\\s*khoản|stk|mã\\s*gd|ma\\s*gd|mã\\s*giao\\s*dịch|mst|hotline|đt:|sdt|tel:|thuế\\s*vat|\\bvat\\b).*"
+            "(?i).*(tiền\\s*thừa|tien\\s*thua|tiền\\s*khách\\s*đưa|tien\\s*khach\\s*dua|change|số\\s*dư|so\\s*du|balance|số\\s*tài\\s*khoản|stk|mã\\s*gd|ma\\s*gd|mã\\s*giao\\s*dịch|phí\\s*giao\\s*dịch|phi\\s*giao\\s*dich|mst|hotline|đt:|sdt|tel:|thuế\\s*vat|\\bvat\\b).*"
     );
 
     private static final Pattern SIGNED_BANK_AMOUNT = Pattern.compile(
@@ -297,7 +297,8 @@ public class ReceiptParseService {
                     + "Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không markdown, không giải thích) với các khóa: "
                     + "{\"type\":\"EXPENSE|INCOME\",\"amount\":number,\"description\":\"string ngắn gọn tiếng Việt có dấu\","
                     + "\"merchant\":\"string\",\"transactionDate\":\"YYYY-MM-DD\",\"categoryId\":number|null,\"walletId\":number|null}. "
-                    + "Ưu tiên dòng Tổng cộng / Thành tiền / Số tiền giao dịch (bỏ qua tiền khách đưa, tiền thừa, số tài khoản, SĐT, mã GD). "
+                    + "Ưu tiên dòng Tổng cộng / Thành tiền / Số tiền giao dịch (bỏ qua tiền khách đưa, tiền thừa, phí giao dịch, số tài khoản, SĐT, mã GD). "
+                    + "Đối với description, ưu tiên dòng Nội dung chuyển khoản hoặc tên cửa hàng; tuyệt đối không dùng dòng Phí giao dịch làm mô tả. "
                     + "Đối với walletId, kiểm tra kỹ dòng Thanh toán / Phương thức / Tài khoản nguồn (VD: MoMo, ZaloPay, Vietcombank, Tiền mặt); nếu không ghi rõ thì trả null. "
                     + "Nếu không rõ ngày thì dùng " + todayStr + ". "
                     + "Danh mục hợp lệ (id:type:name): " + catNames + ". "

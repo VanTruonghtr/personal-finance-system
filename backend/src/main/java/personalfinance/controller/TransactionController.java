@@ -148,7 +148,7 @@ public class TransactionController {
         String trimmed = raw.trim();
         if (trimmed.length() == 10) {
             try {
-                return LocalDate.parse(trimmed).atStartOfDay();
+                return LocalDate.parse(trimmed).atTime(LocalDateTime.now(PersonalFinanceBackendApplication.VN_ZONE).toLocalTime());
             } catch (Exception e) {
                 throw new IllegalArgumentException("Định dạng ngày giao dịch không hợp lệ (cần yyyy-MM-dd)");
             }

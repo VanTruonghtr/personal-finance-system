@@ -11,7 +11,7 @@ interface ReceiptScannerModalProps {
   onClose: () => void;
   wallets: Wallet[];
   categories: any[];
-  onSaved: () => Promise<void> | void;
+  onSaved: (savedDate?: string) => Promise<void> | void;
   onNotify?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -287,7 +287,7 @@ export default function ReceiptScannerModal({
         description: description.trim() || 'Hóa đơn quét ảnh',
         transactionDate: txDate,
       });
-      await onSaved();
+      await onSaved(txDate);
       onNotify?.(`Đã lưu hóa đơn ${formatVND(amt)} thành công`, 'success');
       onClose();
     } catch (err: any) {

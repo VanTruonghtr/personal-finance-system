@@ -1211,8 +1211,14 @@ export default function App() {
 
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
-        case 'DATE_ASC': return new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime();
-        case 'DATE_DESC': return new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime();
+        case 'DATE_ASC': {
+          const dayDiff = String(a.transactionDate || '').slice(0, 10).localeCompare(String(b.transactionDate || '').slice(0, 10));
+          return dayDiff !== 0 ? dayDiff : (a.id || 0) - (b.id || 0);
+        }
+        case 'DATE_DESC': {
+          const dayDiff = String(b.transactionDate || '').slice(0, 10).localeCompare(String(a.transactionDate || '').slice(0, 10));
+          return dayDiff !== 0 ? dayDiff : (b.id || 0) - (a.id || 0);
+        }
         case 'AMOUNT_ASC': return (a.amount || 0) - (b.amount || 0);
         case 'AMOUNT_DESC': return (b.amount || 0) - (a.amount || 0);
         case 'CAT_ASC': return (a.categoryName || '').localeCompare(b.categoryName || '', 'vi');
@@ -1279,7 +1285,10 @@ export default function App() {
 
   const recentTransactions = useMemo(() => {
     return [...monthFilteredTx]
-      .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime())
+      .sort((a, b) => {
+        const dayDiff = String(b.transactionDate || '').slice(0, 10).localeCompare(String(a.transactionDate || '').slice(0, 10));
+        return dayDiff !== 0 ? dayDiff : (b.id || 0) - (a.id || 0);
+      })
       .slice(0, 5);
   }, [monthFilteredTx]);
 
@@ -3703,7 +3712,15 @@ export default function App() {
         onClose={() => setShowReceiptModal(false)}
         wallets={wallets}
         categories={categories}
-        onSaved={() => refreshAll()}
+        onSaved={async (savedDate) => {
+          const savedYm = savedDate && /^\d{4}-\d{2}/.test(savedDate) ? savedDate.slice(0, 7) : selectedMonth;
+          if (selectedMonth !== 'ALL' && savedYm !== selectedMonth) {
+            setSelectedMonth(savedYm);
+            await refreshAll(savedYm);
+          } else {
+            await refreshAll(selectedMonth);
+          }
+        }}
         onNotify={showToast}
       />
 
