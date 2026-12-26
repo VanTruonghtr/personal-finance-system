@@ -202,6 +202,7 @@ export default function DebtTrackerView({
 
   const handleSaveDebt = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const amt = parseInputMoney(totalAmount);
     if (!counterparty.trim() || amt <= 0) {
       onNotify?.('Vui lòng nhập tên người liên quan và số tiền lớn hơn 0', 'info');
@@ -214,7 +215,7 @@ export default function DebtTrackerView({
         counterparty: counterparty.trim(),
         title: title.trim(),
         totalAmount: amt,
-        dueDate: dueDate || null,
+        dueDate: dueDate || '',
         note: note.trim(),
       };
       if (!editingId && syncWalletId > 0) {
@@ -262,6 +263,7 @@ export default function DebtTrackerView({
 
   const handleCreateSplit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!splitTitle.trim() || splitPreview.total <= 0 || splitParticipants.length === 0) {
       onNotify?.('Vui lòng nhập nội dung bill, tổng tiền và tên ít nhất 1 người bạn', 'info');
       return;
@@ -299,16 +301,18 @@ export default function DebtTrackerView({
 
   const handleConfirmSettle = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settlingDebt) return;
+    if (!settlingDebt || submitting) return;
     const amt = parseInputMoney(settleAmount);
     if (amt <= 0) {
       onNotify?.('Số tiền thanh toán phải lớn hơn 0', 'info');
       return;
     }
+    const exactRemaining = Math.max(0, settlingDebt.totalAmount - settlingDebt.paidAmount);
+    const sendAmount = Math.abs(amt - Math.round(exactRemaining)) < 1 && amt >= exactRemaining - 0.01 ? null : amt;
     setSubmitting(true);
     try {
       await axiosClient.post(`/debts/${settlingDebt.id}/settle`, {
-        amount: amt,
+        amount: sendAmount,
         walletId: settleWalletId > 0 ? settleWalletId : null,
       });
       const target = settlingDebt;
@@ -652,9 +656,10 @@ export default function DebtTrackerView({
               </h3>
               <button
                 type="button"
-                onClick={() => setShowDebtModal(false)}
+                disabled={submitting}
+                onClick={() => !submitting && setShowDebtModal(false)}
                 aria-label="Đóng cửa sổ ghi nợ"
-                className="p-2 text-[#8a8a84] hover:text-[#141413] rounded-lg cursor-pointer"
+                className="p-2 text-[#8a8a84] hover:text-[#141413] rounded-lg cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -754,8 +759,9 @@ export default function DebtTrackerView({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowDebtModal(false)}
-                  className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer"
+                  disabled={submitting}
+                  onClick={() => !submitting && setShowDebtModal(false)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>
@@ -791,9 +797,10 @@ export default function DebtTrackerView({
               </div>
               <button
                 type="button"
-                onClick={() => setShowSplitModal(false)}
+                disabled={submitting}
+                onClick={() => !submitting && setShowSplitModal(false)}
                 aria-label="Đóng cửa sổ chia hóa đơn"
-                className="p-2 text-[#8a8a84] hover:text-[#141413] rounded-lg cursor-pointer"
+                className="p-2 text-[#8a8a84] hover:text-[#141413] rounded-lg cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -902,8 +909,9 @@ export default function DebtTrackerView({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowSplitModal(false)}
-                  className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer"
+                  disabled={submitting}
+                  onClick={() => !submitting && setShowSplitModal(false)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>
@@ -983,8 +991,9 @@ export default function DebtTrackerView({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setSettlingDebt(null)}
-                  className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer"
+                  disabled={submitting}
+                  onClick={() => !submitting && setSettlingDebt(null)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-[#575753] hover:bg-[#f0efea] cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>

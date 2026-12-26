@@ -5,8 +5,8 @@ import { CategoryIconBadge } from './CategoryIcon';
 interface CashflowProtectionCardProps {
   plan: any;
   currentMonthlyBudget?: number;
-  onApplyCategoryLimit?: (categoryId: number, suggestedLimit: number, categoryName: string) => Promise<void>;
-  onApplyMonthlyBudget?: (suggestedBudget: number) => Promise<void>;
+  onApplyCategoryLimit?: (categoryId: number, suggestedLimit: number, categoryName: string) => Promise<boolean | void> | boolean | void;
+  onApplyMonthlyBudget?: (suggestedBudget: number) => Promise<boolean | void> | boolean | void;
   onAskAiDetailed?: () => void;
 }
 
@@ -52,24 +52,32 @@ export default function CashflowProtectionCard({
   };
 
   const handleApplyCat = async (item: any) => {
-    if (!onApplyCategoryLimit || !item.categoryId) return;
+    if (!onApplyCategoryLimit || !item.categoryId || busyKey !== null) return;
     const key = `cat-${item.categoryId}`;
     setBusyKey(key);
     try {
-      await onApplyCategoryLimit(item.categoryId, item.suggestedLimit, item.categoryName);
-      setAppliedKeys((prev) => ({ ...prev, [key]: true }));
+      const ok = await onApplyCategoryLimit(item.categoryId, item.suggestedLimit, item.categoryName);
+      if (ok !== false) {
+        setAppliedKeys((prev) => ({ ...prev, [key]: true }));
+      }
+    } catch {
+      // handled by parent toast
     } finally {
       setBusyKey(null);
     }
   };
 
   const handleApplyMonthly = async () => {
-    if (!onApplyMonthlyBudget || !(plan.nextMonthRecommendedBudget > 0)) return;
+    if (!onApplyMonthlyBudget || !(plan.nextMonthRecommendedBudget > 0) || busyKey !== null) return;
     const key = 'monthly-cap';
     setBusyKey(key);
     try {
-      await onApplyMonthlyBudget(plan.nextMonthRecommendedBudget);
-      setAppliedKeys((prev) => ({ ...prev, [key]: true }));
+      const ok = await onApplyMonthlyBudget(plan.nextMonthRecommendedBudget);
+      if (ok !== false) {
+        setAppliedKeys((prev) => ({ ...prev, [key]: true }));
+      }
+    } catch {
+      // handled by parent toast
     } finally {
       setBusyKey(null);
     }
@@ -208,7 +216,7 @@ export default function CashflowProtectionCard({
               {canApplyMonthly && (
                 <button
                   type="button"
-                  disabled={busyKey === 'monthly-cap' || monthlyApplied}
+                  disabled={busyKey !== null || monthlyApplied}
                   onClick={handleApplyMonthly}
                   className="mt-2 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-white text-[11px] font-semibold cursor-pointer transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141413]"
                 >
@@ -278,7 +286,7 @@ export default function CashflowProtectionCard({
                       {onApplyCategoryLimit && changed && (
                         <button
                           type="button"
-                          disabled={isBusy || isApplied}
+                          disabled={busyKey !== null || isApplied}
                           onClick={() => handleApplyCat(s)}
                           className={
                             'min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 inline-flex items-center justify-center gap-1.5 cursor-pointer transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141413] ' +

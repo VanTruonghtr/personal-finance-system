@@ -56,11 +56,11 @@ public class ReceiptParseService {
     );
 
     private static final Pattern IGNORE_AMOUNT_LINE = Pattern.compile(
-            "(?i).*(tiền\\s*thừa|tien\\s*thua|tiền\\s*khách\\s*đưa|tien\\s*khach\\s*dua|change|số\\s*dư|so\\s*du|balance|số\\s*tài\\s*khoản|stk|mã\\s*gd|ma\\s*gd|mã\\s*giao\\s*dịch|phí\\s*giao\\s*dịch|phi\\s*giao\\s*dich|mst|hotline|đt:|sdt|tel:|thuế\\s*vat|\\bvat\\b).*"
+            "(?i).*(tiền\\s*thừa|tien\\s*thua|tiền\\s*khách\\s*đưa|tien\\s*khach\\s*dua|change|số\\s*dư|so\\s*du|balance|số\\s*tài\\s*khoản|stk|mã\\s*gd|ma\\s*gd|mã\\s*giao\\s*dịch|phí\\s*giao\\s*dịch|phi\\s*giao\\s*dich|giảm\\s*giá|giam\\s*gia|khuyến\\s*mãi|khuyen\\s*mai|voucher|chiết\\s*khấu|chiet\\s*khau|discount|ưu\\s*đãi|uu\\s*dai|mst|hotline|đt:|sdt|tel:|thuế\\s*vat|\\bvat\\b).*"
     );
 
     private static final Pattern SIGNED_BANK_AMOUNT = Pattern.compile(
-            "([+\\-])\\s*(\\d{1,3}(?:[.,\\s]\\d{3})+|\\d{4,9})\\s*(?:đ|₫|vnd|vnđ)?",
+            "(?<![\\w\\d])([+\\-])\\s*(?:(\\d{1,3}(?:[.,\\s]\\d{3})+)\\s*(?:đ|₫|vnd|vnđ)?|(\\d{4,9})\\s*(?:đ|₫|vnd|vnđ)\\b)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
@@ -152,41 +152,44 @@ public class ReceiptParseService {
         Double amount = null;
         double confidence = 0.65;
 
-        // 1. Signed bank transfer slip amount (e.g. "-150.000 VND" or "+250,000 đ")
-        for (String line : lines) {
+        // 1. Lines containing Total / Thành tiền / Số tiền keywords (check line + next line)
+        // Checked BEFORE signed amounts so receipt discounts ("-15.000 đ") never override the actual total.
+        double bestTotal = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
             if (IGNORE_AMOUNT_LINE.matcher(line).matches()) continue;
-            Matcher sm = SIGNED_BANK_AMOUNT.matcher(line);
-            while (sm.find()) {
-                double val = parseDigits(sm.group(2));
-                if (isPlausibleVnd(val)) {
-                    amount = val;
-                    detectedType = "+".equals(sm.group(1)) ? "INCOME" : "EXPENSE";
-                    confidence = 0.9;
-                    break;
+            if (TOTAL_KEYWORD_LINE.matcher(line).matches()) {
+                Double v = findLargestMoneyOnLine(line);
+                if (v == null && i + 1 < lines.size() && !IGNORE_AMOUNT_LINE.matcher(lines.get(i + 1)).matches()) {
+                    v = findLargestMoneyOnLine(lines.get(i + 1));
+                }
+                if (v != null && v > bestTotal) {
+                    bestTotal = v;
                 }
             }
-            if (amount != null) break;
+        }
+        if (bestTotal > 0) {
+            amount = bestTotal;
+            confidence = 0.88;
         }
 
-        // 2. Lines containing Total / Thành tiền / Số tiền keywords (check line + next line)
+        // 2. Signed bank transfer slip amount (e.g. "-150.000 VND" or "+250,000 đ")
         if (amount == null) {
-            double bestTotal = 0;
-            for (int i = 0; i < lines.size(); i++) {
-                String line = lines.get(i);
+            for (String line : lines) {
                 if (IGNORE_AMOUNT_LINE.matcher(line).matches()) continue;
-                if (TOTAL_KEYWORD_LINE.matcher(line).matches()) {
-                    Double v = findLargestMoneyOnLine(line);
-                    if (v == null && i + 1 < lines.size() && !IGNORE_AMOUNT_LINE.matcher(lines.get(i + 1)).matches()) {
-                        v = findLargestMoneyOnLine(lines.get(i + 1));
-                    }
-                    if (v != null && v > bestTotal) {
-                        bestTotal = v;
+                Matcher sm = SIGNED_BANK_AMOUNT.matcher(line);
+                while (sm.find()) {
+                    String numPart = sm.group(2) != null ? sm.group(2) : sm.group(3);
+                    if (numPart == null) continue;
+                    double val = parseDigits(numPart);
+                    if (isPlausibleVnd(val)) {
+                        amount = val;
+                        detectedType = "+".equals(sm.group(1)) ? "INCOME" : "EXPENSE";
+                        confidence = 0.9;
+                        break;
                     }
                 }
-            }
-            if (bestTotal > 0) {
-                amount = bestTotal;
-                confidence = 0.88;
+                if (amount != null) break;
             }
         }
 
@@ -365,7 +368,7 @@ public class ReceiptParseService {
                 }
             }
 
-            Long catId = node.hasNonNull("categoryId") ? node.get("categoryId").asLong() : null;
+            Long catId = parseOptionalLong(node.get("categoryId"));
             Category matchedCat = null;
             if (catId != null) {
                 Long cid = catId;
@@ -386,7 +389,7 @@ public class ReceiptParseService {
 
             Wallet matchedWallet = explicitWallet;
             if (matchedWallet == null) {
-                Long wId = node.hasNonNull("walletId") ? node.get("walletId").asLong() : null;
+                Long wId = parseOptionalLong(node.get("walletId"));
                 if (wId != null) {
                     Long wid = wId;
                     matchedWallet = wallets.stream().filter(w -> w.getId().equals(wid)).findFirst().orElse(null);
@@ -440,8 +443,24 @@ public class ReceiptParseService {
         return Double.parseDouble(digits);
     }
 
+    private static Long parseOptionalLong(JsonNode n) {
+        if (n == null || n.isNull()) return null;
+        if (n.isIntegralNumber()) return n.asLong();
+        if (n.isString()) {
+            String t = n.asText("").trim();
+            if (t.matches("^\\d{1,15}$")) {
+                try {
+                    return Long.parseLong(t);
+                } catch (NumberFormatException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     private static boolean isPlausibleVnd(double v) {
-        return v >= 1_000 && v <= 2_000_000_000 && (v % 100 == 0 || v % 50 == 0);
+        return v >= 1_000 && v <= 2_000_000_000;
     }
 
     private static LocalDate extractDate(String text, LocalDate today) {

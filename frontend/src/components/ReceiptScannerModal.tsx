@@ -139,12 +139,61 @@ export default function ReceiptScannerModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const wasOpenRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const scanRunIdRef = useRef(0);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const applyParsedResult = useCallback(
+    (parsed: any, fallbackText: string, updateBadge = false) => {
+      const nextType: 'EXPENSE' | 'INCOME' = parsed?.type === 'INCOME' ? 'INCOME' : 'EXPENSE';
+      setTxType(nextType);
+      if (parsed?.amount && parsed.amount > 0) {
+        setAmount(formatInputMoney(Math.round(parsed.amount)));
+      }
+      if (parsed?.description) {
+        setDescription(parsed.description);
+      }
+      if (parsed?.transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transactionDate)) {
+        setTxDate(parsed.transactionDate);
+      }
+      if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
+        setTxTime(parsed.transactionTime);
+      } else {
+        setTxTime(extractTimeFromOcr(fallbackText));
+      }
+      if (parsed?.walletId && activeWallets.some((w) => w.id === parsed.walletId)) {
+        setWalletId(parsed.walletId);
+      } else if (activeWallets[0]) {
+        setWalletId(activeWallets[0].id);
+      }
+      if (parsed?.categoryId && categories.some((c) => c.id === parsed.categoryId && c.type === nextType)) {
+        setCategoryId(parsed.categoryId);
+      } else {
+        const fallbackCat = categories.find((c) => c.type === nextType);
+        setCategoryId(fallbackCat ? fallbackCat.id : 0);
+      }
+      if (updateBadge) {
+        setEngineBadge(parsed?.sourceEngine === 'AI+OCR' ? 'AI + OCR Tiếng Việt' : 'OCR Tiếng Việt');
+      }
+      if (!parsed?.valid && parsed?.error) {
+        setError(parsed.error);
+      }
+    },
+    [activeWallets, categories]
+  );
 
   const resetState = useCallback(() => {
-    setPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return '';
-    });
+    scanRunIdRef.current += 1;
+    setPreviewUrl('');
     setScanning(false);
     setOcrProgress(0);
     setStatusText('');
@@ -175,6 +224,7 @@ export default function ReceiptScannerModal({
         setError('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP).');
         return;
       }
+      const runId = ++scanRunIdRef.current;
       setError('');
       setScanning(true);
       setOcrProgress(8);
@@ -182,15 +232,17 @@ export default function ReceiptScannerModal({
 
       try {
         const { blob, previewUrl: url } = await preprocessImageForOcr(file);
-        setPreviewUrl((old) => {
-          if (old) URL.revokeObjectURL(old);
-          return url;
-        });
+        if (!isOpenRef.current || scanRunIdRef.current !== runId) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setPreviewUrl(url);
 
         setStatusText('Đang khởi tạo bộ đọc chữ tiếng Việt...');
         const Tesseract = await import('tesseract.js');
         const result = await Tesseract.recognize(blob, 'vie+eng', {
           logger: (m: any) => {
+            if (!isOpenRef.current || scanRunIdRef.current !== runId) return;
             if (m.status === 'recognizing text' && typeof m.progress === 'number') {
               const pct = Math.min(88, Math.max(15, Math.round(15 + m.progress * 73)));
               setOcrProgress(pct);
@@ -199,6 +251,7 @@ export default function ReceiptScannerModal({
           },
         });
 
+        if (!isOpenRef.current || scanRunIdRef.current !== runId) return;
         const extractedText = (result?.data?.text || '').trim();
         setRawOcrText(extractedText);
 
@@ -214,49 +267,21 @@ export default function ReceiptScannerModal({
         const parseRes = await axiosClient.post('/transactions/receipt-parse', {
           ocrText: extractedText,
         });
-        const parsed = parseRes.data;
+        if (!isOpenRef.current || scanRunIdRef.current !== runId) return;
 
-        const nextType: 'EXPENSE' | 'INCOME' = parsed?.type === 'INCOME' ? 'INCOME' : 'EXPENSE';
-        setTxType(nextType);
-        if (parsed?.amount && parsed.amount > 0) {
-          setAmount(formatInputMoney(Math.round(parsed.amount)));
-        }
-        if (parsed?.description) {
-          setDescription(parsed.description);
-        }
-        if (parsed?.transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transactionDate)) {
-          setTxDate(parsed.transactionDate);
-        }
-        if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
-          setTxTime(parsed.transactionTime);
-        } else {
-          setTxTime(extractTimeFromOcr(extractedText));
-        }
-        if (parsed?.walletId && activeWallets.some((w) => w.id === parsed.walletId)) {
-          setWalletId(parsed.walletId);
-        } else if (activeWallets[0]) {
-          setWalletId(activeWallets[0].id);
-        }
-        if (parsed?.categoryId && categories.some((c) => c.id === parsed.categoryId && c.type === nextType)) {
-          setCategoryId(parsed.categoryId);
-        } else {
-          const fallbackCat = categories.find((c) => c.type === nextType);
-          setCategoryId(fallbackCat ? fallbackCat.id : 0);
-        }
-        setEngineBadge(parsed?.sourceEngine === 'AI+OCR' ? 'AI + OCR Tiếng Việt' : 'OCR Tiếng Việt');
-
-        if (!parsed?.valid && parsed?.error) {
-          setError(parsed.error);
-        }
+        applyParsedResult(parseRes.data, extractedText, true);
         setOcrProgress(100);
       } catch (err: any) {
+        if (!isOpenRef.current || scanRunIdRef.current !== runId) return;
         setError(err?.response?.data?.message || 'Không thể phân tích ảnh hóa đơn, vui lòng kiểm tra và nhập bổ sung.');
       } finally {
-        setScanning(false);
-        setStatusText('');
+        if (isOpenRef.current && scanRunIdRef.current === runId) {
+          setScanning(false);
+          setStatusText('');
+        }
       }
     },
-    [activeWallets, categories]
+    [applyParsedResult]
   );
 
   // Support Ctrl+V paste screenshot directly inside modal
@@ -295,32 +320,29 @@ export default function ReceiptScannerModal({
 
   const handleReparseManualOcr = async () => {
     if (!rawOcrText.trim() || scanning) return;
+    const runId = ++scanRunIdRef.current;
     setScanning(true);
     setError('');
     try {
       const parseRes = await axiosClient.post('/transactions/receipt-parse', {
         ocrText: rawOcrText,
       });
-      const parsed = parseRes.data;
-      if (parsed?.amount > 0) setAmount(formatInputMoney(Math.round(parsed.amount)));
-      if (parsed?.description) setDescription(parsed.description);
-      if (parsed?.transactionDate) setTxDate(parsed.transactionDate);
-      if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
-        setTxTime(parsed.transactionTime);
-      } else {
-        setTxTime(extractTimeFromOcr(rawOcrText));
-      }
-      if (parsed?.walletId) setWalletId(parsed.walletId);
-      if (parsed?.categoryId) setCategoryId(parsed.categoryId);
+      if (!isOpenRef.current || scanRunIdRef.current !== runId) return;
+      applyParsedResult(parseRes.data, rawOcrText, true);
     } catch {
-      setError('Không thể phân tích lại văn bản.');
+      if (isOpenRef.current && scanRunIdRef.current === runId) {
+        setError('Không thể phân tích lại văn bản.');
+      }
     } finally {
-      setScanning(false);
+      if (isOpenRef.current && scanRunIdRef.current === runId) {
+        setScanning(false);
+      }
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (scanning || saving) return;
     const amt = parseInputMoney(amount);
     if (amt <= 0) {
       setError('Vui lòng nhập số tiền lớn hơn 0.');
@@ -418,6 +440,7 @@ export default function ReceiptScannerModal({
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
+              if (scanning) return;
               const f = e.dataTransfer.files?.[0];
               if (f) handleProcessFile(f);
             }}

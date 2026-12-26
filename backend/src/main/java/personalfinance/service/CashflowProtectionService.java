@@ -232,8 +232,9 @@ public class CashflowProtectionService {
         double effectiveSpent = userMonthlyBudgetLimit > 0 ? monthExpense : budgetedSpent;
 
         double dailyRunRate = monthExpense / daysElapsed;
+        int remainingFutureDays = Math.max(0, daysInMonth - daysElapsed);
         double projectedMonthExpense = upcomingRecurringInMonth > 0
-                ? monthExpense + (dailyRunRate * daysRemaining) + upcomingRecurringInMonth
+                ? monthExpense + (dailyRunRate * remainingFutureDays) + upcomingRecurringInMonth
                 : dailyRunRate * daysInMonth;
 
         double discretionaryRemaining = Math.max(0.0, effectiveBudget - effectiveSpent - upcomingRecurringInMonth);
@@ -386,6 +387,9 @@ public class CashflowProtectionService {
         if (avgMonthlyIncome > 0) {
             double baseTarget = Math.max(effectiveBudget > 0 ? effectiveBudget : projectedMonthExpense * 0.92,
                     projectedMonthExpense > 0 ? projectedMonthExpense * 0.92 : effectiveBudget);
+            if (baseTarget <= 0) {
+                baseTarget = avgMonthlyIncome * 0.75;
+            }
             nextMonthRecommendedBudget = roundTo100k(Math.min(baseTarget, avgMonthlyIncome * 0.80));
             if (nextMonthRecommendedBudget < nextMonthFixedRecurring && nextMonthFixedRecurring > 0) {
                 nextMonthRecommendedBudget = roundTo100k(nextMonthFixedRecurring * 1.15);
@@ -436,7 +440,9 @@ public class CashflowProtectionService {
             }
 
             boolean discretionary = isDiscretionary(c.getName());
-            double suggested = discretionary ? roundTo50k(limit * 0.90) : limit;
+            double suggested = discretionary
+                    ? Math.max(Math.min(limit, 50_000.0), roundTo50k(limit * 0.90))
+                    : limit;
             suggestedCatIds.add(c.getId());
             nextMonthSuggestedBudgets.add(SuggestedCategoryLimit.builder()
                     .categoryId(c.getId())
@@ -473,10 +479,10 @@ public class CashflowProtectionService {
                 double limit = offsetCat.getBudgetLimit() != null ? offsetCat.getBudgetLimit() : 0.0;
                 double spent = monthCatIdExpense.getOrDefault(offsetCat.getId(), 0.0);
                 double avg3 = prev3CatIdExpense.getOrDefault(offsetCat.getId(), 0.0) / activeHistCount;
-                double floorLimit = Math.max(spent, avg3 * 1.05);
+                double floorLimit = Math.max(Math.min(limit, 50_000.0), Math.max(spent, avg3 * 1.05));
                 double trim = roundTo50k(Math.min(totalRaisedDelta, Math.max(0.0, limit - floorLimit)));
                 if (trim >= 50_000) {
-                    double suggested = limit - trim;
+                    double suggested = Math.max(Math.min(limit, 50_000.0), limit - trim);
                     nextMonthSuggestedBudgets.add(SuggestedCategoryLimit.builder()
                             .categoryId(offsetCat.getId())
                             .categoryName(offsetCat.getName())

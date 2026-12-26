@@ -494,18 +494,20 @@ export default function App() {
     }
   };
 
-  const handleApplySuggestedCategoryLimit = async (categoryId: number, suggestedLimit: number, categoryName: string) => {
+  const handleApplySuggestedCategoryLimit = async (categoryId: number, suggestedLimit: number, categoryName: string): Promise<boolean> => {
     try {
       await axiosClient.put('/categories/' + categoryId, { budgetLimit: suggestedLimit });
       await Promise.all([fetchAllData(), fetchAiAnalysis(selectedMonth), fetchAnalytics(selectedMonth)]);
       showToast(`Đã cập nhật hạn mức "${categoryName}" thành ${formatVND(suggestedLimit)}`, 'success');
+      return true;
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Không thể cập nhật hạn mức danh mục');
+      return false;
     }
   };
 
-  const handleApplySuggestedMonthlyBudget = async (suggestedBudget: number) => {
-    if (!user) return;
+  const handleApplySuggestedMonthlyBudget = async (suggestedBudget: number): Promise<boolean> => {
+    if (!user) return false;
     try {
       const res = await axiosClient.put('/auth/profile', {
         fullName: user.fullName || '',
@@ -521,8 +523,10 @@ export default function App() {
       localStorage.setItem('user', JSON.stringify(nextUser));
       await Promise.all([fetchAllData(), fetchAiAnalysis(selectedMonth), fetchAnalytics(selectedMonth)]);
       showToast(`Đã cập nhật ngân sách tổng tháng thành ${formatVND(suggestedBudget)}`, 'success');
+      return true;
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Không thể cập nhật ngân sách tháng');
+      return false;
     }
   };
 

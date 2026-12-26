@@ -57,8 +57,10 @@ export default function BackupModal({
       const a = document.createElement('a');
       a.href = url;
       a.download = `HTR_FinMind_Backup_${toIsoDate()}.json`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       onNotify?.('Đã tải xuống tệp sao lưu JSON đầy đủ', 'success');
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Không thể xuất tệp sao lưu lúc này');
@@ -137,9 +139,10 @@ export default function BackupModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            disabled={exporting || restoring}
+            onClick={() => !exporting && !restoring && onClose()}
             aria-label="Đóng cửa sổ sao lưu"
-            className="p-2 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer"
+            className="p-2 text-[#8a8a84] hover:text-[#141413] hover:bg-[#f0efea] rounded-lg cursor-pointer disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>

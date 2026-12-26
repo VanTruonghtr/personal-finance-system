@@ -299,8 +299,11 @@ public class BackupController {
         }
 
         if (b.getMonthlyBudgetLimit() != null && Double.isFinite(b.getMonthlyBudgetLimit()) && b.getMonthlyBudgetLimit() >= 0) {
-            user.setMonthlyBudgetLimit(b.getMonthlyBudgetLimit());
-            userRepository.save(user);
+            double curBudget = user.getMonthlyBudgetLimit() != null ? user.getMonthlyBudgetLimit() : 0.0;
+            if (replaceMode || (curBudget <= 0 && b.getMonthlyBudgetLimit() > 0)) {
+                user.setMonthlyBudgetLimit(b.getMonthlyBudgetLimit());
+                userRepository.save(user);
+            }
         }
 
         // 1. Restore Wallets
@@ -399,12 +402,15 @@ public class BackupController {
         // 4. Restore Transactions
         Set<String> existingTxFingerprints = new HashSet<>();
         for (Transaction t : transactionRepository.findByUserIdOrderByTransactionDateDescIdDesc(userId)) {
+            String srcName = t.getWallet() != null ? t.getWallet().getName() : "";
+            String dstName = "TRANSFER".equalsIgnoreCase(t.getType()) && t.getTargetWallet() != null ? t.getTargetWallet().getName() : "";
             existingTxFingerprints.add(txFingerprint(
                     t.getTransactionDate() != null ? t.getTransactionDate().toString() : "",
                     t.getType(),
                     t.getAmount(),
                     t.getDescription(),
-                    t.getWallet() != null ? t.getWallet().getName() : ""
+                    srcName,
+                    dstName
             ));
         }
         int addedTxs = 0;
@@ -414,8 +420,6 @@ public class BackupController {
                 String normType = td.getType() != null ? td.getType().trim().toUpperCase(Locale.ROOT) : "EXPENSE";
                 if (!Set.of("EXPENSE", "INCOME", "TRANSFER").contains(normType)) normType = "EXPENSE";
                 LocalDateTime dt = parseDateTimeSafe(td.getTransactionDate());
-                String fp = txFingerprint(dt.toString(), normType, td.getAmount(), td.getDescription(), td.getWalletName());
-                if (!replaceMode && existingTxFingerprints.contains(fp)) continue;
 
                 Wallet srcWallet = walletByKey.getOrDefault(normKey(td.getWalletName()), fallbackWallet);
                 Wallet dstWallet = "TRANSFER".equals(normType) && td.getTargetWalletName() != null
@@ -424,12 +428,18 @@ public class BackupController {
                 if ("TRANSFER".equals(normType) && (dstWallet == null || dstWallet.getId().equals(srcWallet.getId()))) {
                     continue;
                 }
+
+                double roundedAmt = Math.round(td.getAmount() * 100.0) / 100.0;
+                String dstName = "TRANSFER".equals(normType) && dstWallet != null ? dstWallet.getName() : "";
+                String fp = txFingerprint(dt.toString(), normType, roundedAmt, td.getDescription(), srcWallet.getName(), dstName);
+                if (!replaceMode && existingTxFingerprints.contains(fp)) continue;
+
                 Category cat = "TRANSFER".equals(normType)
                         ? null
                         : resolveCat(catByTypeAndName, td.getCategoryType() != null ? td.getCategoryType() : normType, td.getCategoryName());
 
                 transactionRepository.save(Transaction.builder()
-                        .amount(Math.round(td.getAmount() * 100.0) / 100.0)
+                        .amount(roundedAmt)
                         .type(normType)
                         .description(td.getDescription())
                         .transactionDate(dt)
@@ -445,16 +455,19 @@ public class BackupController {
                 if (!replaceMode) {
                     if ("TRANSFER".equals(normType)) {
                         if (preExistingWalletKeys.contains(normKey(srcWallet.getName()))) {
-                            srcWallet.setBalance(srcWallet.getBalance() - td.getAmount());
+                            double srcBal = srcWallet.getBalance() != null ? srcWallet.getBalance() : 0.0;
+                            srcWallet.setBalance(Math.round((srcBal - roundedAmt) * 100.0) / 100.0);
                             walletRepository.save(srcWallet);
                         }
                         if (dstWallet != null && preExistingWalletKeys.contains(normKey(dstWallet.getName()))) {
-                            dstWallet.setBalance(dstWallet.getBalance() + td.getAmount());
+                            double dstBal = dstWallet.getBalance() != null ? dstWallet.getBalance() : 0.0;
+                            dstWallet.setBalance(Math.round((dstBal + roundedAmt) * 100.0) / 100.0);
                             walletRepository.save(dstWallet);
                         }
                     } else if (preExistingWalletKeys.contains(normKey(srcWallet.getName()))) {
-                        if ("INCOME".equals(normType)) srcWallet.setBalance(srcWallet.getBalance() + td.getAmount());
-                        else if ("EXPENSE".equals(normType)) srcWallet.setBalance(srcWallet.getBalance() - td.getAmount());
+                        double srcBal = srcWallet.getBalance() != null ? srcWallet.getBalance() : 0.0;
+                        if ("INCOME".equals(normType)) srcWallet.setBalance(Math.round((srcBal + roundedAmt) * 100.0) / 100.0);
+                        else if ("EXPENSE".equals(normType)) srcWallet.setBalance(Math.round((srcBal - roundedAmt) * 100.0) / 100.0);
                         walletRepository.save(srcWallet);
                     }
                 }
@@ -525,19 +538,26 @@ public class BackupController {
         if (b.getDebtRecords() != null) {
             for (DebtDto dd : b.getDebtRecords()) {
                 if (dd == null || dd.getCounterparty() == null || dd.getCounterparty().isBlank()
-                        || dd.getTotalAmount() == null || dd.getTotalAmount() <= 0) continue;
-                String dk = normKey(dd.getType()) + "|" + normKey(dd.getCounterparty()) + "|" + normKey(dd.getTitle()) + "|" + Math.round(dd.getTotalAmount());
+                        || dd.getTotalAmount() == null || !Double.isFinite(dd.getTotalAmount()) || dd.getTotalAmount() <= 0) continue;
+                String normDebtType = "BORROW".equalsIgnoreCase(dd.getType()) ? "BORROW" : "LEND";
+                String normTitle = dd.getTitle() != null && !dd.getTitle().isBlank() ? dd.getTitle().trim() : "Khoản ghi nợ";
+                double total = Math.round(dd.getTotalAmount() * 100.0) / 100.0;
+                String dk = normKey(normDebtType) + "|" + normKey(dd.getCounterparty()) + "|" + normKey(normTitle) + "|" + Math.round(total);
                 if (existingDebts.contains(dk)) continue;
-                double total = dd.getTotalAmount();
-                double paid = dd.getPaidAmount() != null && dd.getPaidAmount() >= 0 ? Math.min(total, dd.getPaidAmount()) : 0.0;
+                double paid = dd.getPaidAmount() != null && Double.isFinite(dd.getPaidAmount()) && dd.getPaidAmount() >= 0
+                        ? Math.min(total, Math.round(dd.getPaidAmount() * 100.0) / 100.0)
+                        : 0.0;
+                if ("SETTLED".equalsIgnoreCase(dd.getStatus()) && paid < total - 0.01) {
+                    paid = total;
+                }
                 debtRecordRepository.save(DebtRecord.builder()
-                        .type("BORROW".equalsIgnoreCase(dd.getType()) ? "BORROW" : "LEND")
+                        .type(normDebtType)
                         .counterparty(dd.getCounterparty().trim())
-                        .title(dd.getTitle() != null && !dd.getTitle().isBlank() ? dd.getTitle().trim() : "Khoản ghi nợ")
+                        .title(normTitle)
                         .totalAmount(total)
                         .paidAmount(paid)
                         .dueDate(parseDateSafe(dd.getDueDate()))
-                        .status(paid >= total - 0.01 ? "SETTLED" : ("SETTLED".equalsIgnoreCase(dd.getStatus()) ? "SETTLED" : "OPEN"))
+                        .status(paid >= total - 0.01 ? "SETTLED" : "OPEN")
                         .note(dd.getNote())
                         .createdAt(parseDateTimeSafe(dd.getCreatedAt()))
                         .user(user)
@@ -574,9 +594,9 @@ public class BackupController {
         return map.get("income|" + normKey(name));
     }
 
-    private static String txFingerprint(String date, String type, Double amt, String desc, String wallet) {
+    private static String txFingerprint(String date, String type, Double amt, String desc, String wallet, String targetWallet) {
         String dPrefix = date != null && date.length() >= 16 ? date.substring(0, 16) : (date != null ? date : "");
-        return dPrefix + "|" + normKey(type) + "|" + Math.round(amt != null ? amt : 0) + "|" + normKey(desc) + "|" + normKey(wallet);
+        return dPrefix + "|" + normKey(type) + "|" + Math.round(amt != null ? amt : 0) + "|" + normKey(desc) + "|" + normKey(wallet) + "|" + normKey(targetWallet);
     }
 
     private static LocalDate parseDateSafe(String raw) {

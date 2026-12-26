@@ -100,16 +100,9 @@ export function PinLockOverlay({
     (d: string) => {
       if (Date.now() < cooldownUntil) return;
       setError('');
-      setDigits((prev) => {
-        if (prev.length >= 4) return prev;
-        const next = prev + d;
-        if (next.length === 4) {
-          window.setTimeout(() => tryVerify(next), 80);
-        }
-        return next;
-      });
+      setDigits((prev) => (prev.length >= 4 ? prev : prev + d));
     },
-    [cooldownUntil, tryVerify]
+    [cooldownUntil]
   );
 
   const popDigit = useCallback(() => {
@@ -117,18 +110,54 @@ export function PinLockOverlay({
   }, []);
 
   useEffect(() => {
+    if (digits.length !== 4) return;
+    const id = window.setTimeout(() => {
+      void tryVerify(digits);
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [digits, tryVerify]);
+
+  useEffect(() => {
+    if (!cooldownUntil) return;
+    const remaining = cooldownUntil - Date.now();
+    if (remaining <= 0) {
+      setCooldownUntil(0);
+      setFailCount(0);
+      setError('');
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setCooldownUntil(0);
+      setFailCount(0);
+      setError('');
+    }, remaining);
+    return () => window.clearTimeout(id);
+  }, [cooldownUntil]);
+
+  useEffect(() => {
     window.dispatchEvent(new Event('finmind:lock'));
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
+        e.stopPropagation();
         pushDigit(e.key);
       } else if (e.key === 'Backspace') {
         e.preventDefault();
+        e.stopPropagation();
         popDigit();
+      } else if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [pushDigit, popDigit]);
 
   return (
