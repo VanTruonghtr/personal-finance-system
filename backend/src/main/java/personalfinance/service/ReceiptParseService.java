@@ -42,6 +42,7 @@ public class ReceiptParseService {
         private String description;
         private String merchant;
         private String transactionDate; // YYYY-MM-DD
+        private String transactionTime; // HH:mm (optional)
         private Long walletId;
         private String walletName;
         private Long categoryId;
@@ -79,6 +80,18 @@ public class ReceiptParseService {
 
     private static final Pattern DATE_YYYYMMDD = Pattern.compile(
             "(?<!\\d)(20\\d{2})[/\\-.](\\d{1,2})[/\\-.](\\d{1,2})(?!\\d)"
+    );
+
+    private static final Pattern DATE_THEN_TIME = Pattern.compile(
+            "(?:\\d{1,2}[/\\-.]\\d{1,2}[/\\-.]20\\d{2}|20\\d{2}[/\\-.]\\d{1,2}[/\\-.]\\d{1,2})[\\s,\\-T]+([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?"
+    );
+
+    private static final Pattern TIME_THEN_DATE = Pattern.compile(
+            "(?<!\\d)([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?[\\s,\\-]+(?:\\d{1,2}[/\\-.]\\d{1,2}[/\\-.]20\\d{2}|20\\d{2}[/\\-.]\\d{1,2}[/\\-.]\\d{1,2})"
+    );
+
+    private static final Pattern TIME_HHMM = Pattern.compile(
+            "(?<![\\d:])([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?(?![\\d:])"
     );
 
     private static final List<String> KNOWN_BRANDS = List.of(
@@ -193,9 +206,10 @@ public class ReceiptParseService {
             }
         }
 
-        // Extract Date
+        // Extract Date & Time
         LocalDate today = LocalDate.now(PersonalFinanceBackendApplication.VN_ZONE);
         LocalDate txDate = extractDate(text, today);
+        String txTime = extractTime(text, lines);
 
         // Extract Merchant & Content
         String merchant = detectMerchant(text, lines);
@@ -252,6 +266,7 @@ public class ReceiptParseService {
                     .description(description)
                     .merchant(merchant)
                     .transactionDate(txDate.toString())
+                    .transactionTime(txTime)
                     .walletId(matchedWallet != null ? matchedWallet.getId() : null)
                     .walletName(matchedWallet != null ? matchedWallet.getName() : null)
                     .categoryId(matchedCat != null ? matchedCat.getId() : null)
@@ -268,6 +283,7 @@ public class ReceiptParseService {
                 .description(description)
                 .merchant(merchant)
                 .transactionDate(txDate.toString())
+                .transactionTime(txTime)
                 .walletId(matchedWallet != null ? matchedWallet.getId() : null)
                 .walletName(matchedWallet != null ? matchedWallet.getName() : null)
                 .categoryId(matchedCat != null ? matchedCat.getId() : null)
@@ -296,8 +312,9 @@ public class ReceiptParseService {
             String sys = "Bạn là bộ trích xuất hóa đơn & biên lai chuyển khoản Việt Nam chính xác. "
                     + "Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không markdown, không giải thích) với các khóa: "
                     + "{\"type\":\"EXPENSE|INCOME\",\"amount\":number,\"description\":\"string ngắn gọn tiếng Việt có dấu\","
-                    + "\"merchant\":\"string\",\"transactionDate\":\"YYYY-MM-DD\",\"categoryId\":number|null,\"walletId\":number|null}. "
+                    + "\"merchant\":\"string\",\"transactionDate\":\"YYYY-MM-DD\",\"transactionTime\":\"HH:mm\"|null,\"categoryId\":number|null,\"walletId\":number|null}. "
                     + "Ưu tiên dòng Tổng cộng / Thành tiền / Số tiền giao dịch (bỏ qua tiền khách đưa, tiền thừa, phí giao dịch, số tài khoản, SĐT, mã GD). "
+                    + "Nếu hóa đơn có ghi giờ (VD 18:14, 21:30) thì trích transactionTime dạng HH:mm; nếu không có thì trả null. "
                     + "Đối với description, ưu tiên dòng Nội dung chuyển khoản hoặc tên cửa hàng; tuyệt đối không dùng dòng Phí giao dịch làm mô tả. "
                     + "Đối với walletId, kiểm tra kỹ dòng Thanh toán / Phương thức / Tài khoản nguồn (VD: MoMo, ZaloPay, Vietcombank, Tiền mặt); nếu không ghi rõ thì trả null. "
                     + "Nếu không rõ ngày thì dùng " + todayStr + ". "
@@ -337,6 +354,15 @@ public class ReceiptParseService {
                     }
                 }
             } catch (Exception ignored) {
+            }
+
+            String parsedTime = fallback.getTransactionTime();
+            if (node.hasNonNull("transactionTime")) {
+                String rawTime = node.get("transactionTime").asText("").trim();
+                Matcher tm = TIME_HHMM.matcher(rawTime);
+                if (rawTime.matches("^([01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$") && tm.find()) {
+                    parsedTime = formatHHmm(tm.group(1), tm.group(2));
+                }
             }
 
             Long catId = node.hasNonNull("categoryId") ? node.get("categoryId").asLong() : null;
@@ -380,6 +406,7 @@ public class ReceiptParseService {
                     .description(desc)
                     .merchant(node.path("merchant").asText(fallback.getMerchant()))
                     .transactionDate(parsedDate.toString())
+                    .transactionTime(parsedTime)
                     .walletId(matchedWallet != null ? matchedWallet.getId() : null)
                     .walletName(matchedWallet != null ? matchedWallet.getName() : null)
                     .categoryId(matchedCat != null ? matchedCat.getId() : null)
@@ -445,6 +472,42 @@ public class ReceiptParseService {
             }
         }
         return today;
+    }
+
+    private static String extractTime(String text, List<String> lines) {
+        // 1. Time directly adjacent to a date (most reliable)
+        Matcher m1 = DATE_THEN_TIME.matcher(text);
+        if (m1.find()) return formatHHmm(m1.group(1), m1.group(2));
+
+        Matcher m2 = TIME_THEN_DATE.matcher(text);
+        if (m2.find()) return formatHHmm(m2.group(1), m2.group(2));
+
+        // 2. Time on lines with time/date keywords
+        for (String line : lines) {
+            String nl = normalizeNoAccent(line);
+            if (nl.contains("gio") || nl.contains("thoi gian") || nl.contains("ngay")
+                    || nl.contains("luc ") || nl.contains("time") || nl.contains("date")) {
+                Matcher tm = TIME_HHMM.matcher(line);
+                if (tm.find()) return formatHHmm(tm.group(1), tm.group(2));
+            }
+        }
+
+        // 3. Standalone HH:mm (ignoring phone/barcode/VAT lines)
+        for (String line : lines) {
+            String nl = normalizeNoAccent(line);
+            if (nl.contains("hotline") || nl.contains("sdt") || nl.contains("tel:") || nl.contains("dt:") || nl.contains("mst")) {
+                continue;
+            }
+            Matcher tm = TIME_HHMM.matcher(line);
+            if (tm.find()) return formatHHmm(tm.group(1), tm.group(2));
+        }
+        return null;
+    }
+
+    private static String formatHHmm(String h, String m) {
+        int hour = Integer.parseInt(h);
+        int minute = Integer.parseInt(m);
+        return String.format("%02d:%02d", hour, minute);
     }
 
     private static String detectMerchant(String fullText, List<String> lines) {

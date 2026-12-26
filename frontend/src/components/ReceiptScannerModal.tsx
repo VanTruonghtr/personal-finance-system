@@ -88,6 +88,7 @@ export default function ReceiptScannerModal({
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [txDate, setTxDate] = useState<string>(() => toIsoDate());
+  const [txTime, setTxTime] = useState<string>('');
   const [walletId, setWalletId] = useState<number>(activeWallets[0]?.id || 0);
   const [categoryId, setCategoryId] = useState<number>(0);
   const [saving, setSaving] = useState(false);
@@ -112,6 +113,7 @@ export default function ReceiptScannerModal({
     setAmount('');
     setDescription('');
     setTxDate(toIsoDate());
+    setTxTime('');
     setWalletId(activeWallets[0]?.id || 0);
     const firstExp = categories.find((c) => c.type === 'EXPENSE');
     setCategoryId(firstExp ? firstExp.id : 0);
@@ -181,6 +183,11 @@ export default function ReceiptScannerModal({
         }
         if (parsed?.transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transactionDate)) {
           setTxDate(parsed.transactionDate);
+        }
+        if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
+          setTxTime(parsed.transactionTime);
+        } else {
+          setTxTime('');
         }
         if (parsed?.walletId && activeWallets.some((w) => w.id === parsed.walletId)) {
           setWalletId(parsed.walletId);
@@ -255,6 +262,9 @@ export default function ReceiptScannerModal({
       if (parsed?.amount > 0) setAmount(formatInputMoney(Math.round(parsed.amount)));
       if (parsed?.description) setDescription(parsed.description);
       if (parsed?.transactionDate) setTxDate(parsed.transactionDate);
+      if (parsed?.transactionTime && /^\d{2}:\d{2}$/.test(parsed.transactionTime)) {
+        setTxTime(parsed.transactionTime);
+      }
       if (parsed?.walletId) setWalletId(parsed.walletId);
       if (parsed?.categoryId) setCategoryId(parsed.categoryId);
     } catch {
@@ -278,6 +288,7 @@ export default function ReceiptScannerModal({
     setSaving(true);
     setError('');
     try {
+      const fullTransactionDate = /^\d{2}:\d{2}$/.test(txTime) ? `${txDate}T${txTime}:00` : txDate;
       await axiosClient.post('/transactions', {
         walletId: Number(walletId),
         targetWalletId: null,
@@ -285,7 +296,7 @@ export default function ReceiptScannerModal({
         type: txType,
         amount: amt,
         description: description.trim() || 'Hóa đơn quét ảnh',
-        transactionDate: txDate,
+        transactionDate: fullTransactionDate,
       });
       await onSaved(txDate);
       onNotify?.(`Đã lưu hóa đơn ${formatVND(amt)} thành công`, 'success');
@@ -535,6 +546,27 @@ export default function ReceiptScannerModal({
                   <label className="block text-xs font-medium text-[#575753] mb-1">Ngày hóa đơn</label>
                   <LedgerDatePicker value={txDate} onChange={setTxDate} />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-[#575753]">Giờ trên hóa đơn (tùy chọn)</label>
+                  {txTime && (
+                    <button
+                      type="button"
+                      onClick={() => setTxTime('')}
+                      className="text-[11px] font-medium text-[#8a8a84] hover:text-[#141413] cursor-pointer"
+                    >
+                      Xóa giờ
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="time"
+                  value={txTime}
+                  onChange={(e) => setTxTime(e.target.value)}
+                  className="w-full min-h-[42px] px-3.5 py-2 border border-black/[0.09] rounded-xl text-sm font-medium text-[#141413] tabular-nums bg-white"
+                />
               </div>
 
               <div>

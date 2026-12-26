@@ -78,6 +78,7 @@ class ReceiptAndDebtServiceTest {
         assertEquals("EXPENSE", res.getType());
         assertEquals(74_000.0, res.getAmount());
         assertEquals("2026-12-25", res.getTransactionDate());
+        assertEquals("14:30", res.getTransactionTime());
         assertEquals(3L, res.getWalletId());
         assertEquals(4L, res.getCategoryId());
         assertTrue(res.getDescription().contains("Highlands"));
@@ -115,6 +116,7 @@ class ReceiptAndDebtServiceTest {
         assertTrue(res.isValid());
         assertEquals(3L, res.getWalletId());
         assertEquals("Ví MoMo", res.getWalletName());
+        assertEquals("18:14", res.getTransactionTime());
     }
 
     @Test
@@ -145,6 +147,7 @@ class ReceiptAndDebtServiceTest {
         assertTrue(res.isValid());
         assertEquals(2L, res.getWalletId());
         assertEquals(250_000.0, res.getAmount());
+        assertEquals("21:30", res.getTransactionTime());
     }
 
     @Test
