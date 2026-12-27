@@ -10,6 +10,7 @@ import personalfinance.repository.*;
 import personalfinance.security.CurrentUserService;
 import personalfinance.service.CashflowProtectionService;
 import personalfinance.service.GroqAiService;
+import personalfinance.service.ProtectionEffectivenessService;
 
 import java.text.Normalizer;
 import java.text.NumberFormat;
@@ -33,6 +34,7 @@ public class FinancialAdvisorController {
     private final CurrentUserService currentUserService;
     private final GroqAiService groqAiService;
     private final CashflowProtectionService cashflowProtectionService;
+    private final ProtectionEffectivenessService protectionEffectivenessService;
 
     static final String OFF_TOPIC_REFUSAL_MESSAGE =
             "Xin lỗi, tôi là **Trợ lý Tài chính HTR FinMind** nên chỉ hỗ trợ các câu hỏi liên quan đến **chi tiêu, thu nhập, ngân sách, ví tiền, mục tiêu tiết kiệm và phân tích tài chính cá nhân**.\n\n"
@@ -69,7 +71,8 @@ public class FinancialAdvisorController {
             "lon nhat", "nhieu nhat", "so sanh", "trung binh", "tong",
             "vnd", "trieu", "ngan", "nghin",
             "bao ve dong tien", "vuot han muc", "qua han muc", "dong bang",
-            "bu tru", "tai phan bo", "de xuat", "thang sau"
+            "bu tru", "tai phan bo", "de xuat", "thang sau",
+            "hieu qua", "cam ket", "ket qua", "danh gia", "hau kiem", "quy dao", "tuan thu"
     );
 
     private static final List<String> GREETING_KEYWORDS = List.of(
@@ -320,14 +323,6 @@ public class FinancialAdvisorController {
         }
         insights.add(m2);
 
-        if (topCategoryAmount > 0) {
-            Map<String, String> m3 = new HashMap<>();
-            m3.put("level", topCategoryPct >= 45 ? "WARNING" : "INFO");
-            m3.put("title", "Danh mục chi nhiều nhất: " + topCategoryName + " (" + topCategoryPct + "%)");
-            m3.put("detail", "Đã chi " + formatVND(topCategoryAmount) + ". Cắt giảm 15% sẽ tiết kiệm thêm " + formatVND(topCategoryAmount * 0.15) + ".");
-            insights.add(m3);
-        }
-
         CashflowProtectionService.CashflowProtectionPlan protectionPlan = cashflowProtectionService.buildProtectionPlan(
                 targetYm,
                 today,
@@ -337,6 +332,34 @@ public class FinancialAdvisorController {
                 recurrings,
                 currentUser.getMonthlyBudgetLimit() != null ? currentUser.getMonthlyBudgetLimit() : 0.0
         );
+
+        if (topCategoryAmount > 0) {
+            final String resolvedTopCat = topCategoryName;
+            Map<String, String> m3 = new HashMap<>();
+            m3.put("level", topCategoryPct >= 45 ? "WARNING" : "INFO");
+            m3.put("title", "Danh mục chi nhiều nhất: " + resolvedTopCat + " (" + topCategoryPct + "%)");
+            CashflowProtectionService.CategoryVarianceItem topVar = protectionPlan.getDiagnostics() != null
+                    && protectionPlan.getDiagnostics().getCategoryVariances() != null
+                    ? protectionPlan.getDiagnostics().getCategoryVariances().stream()
+                    .filter(v -> resolvedTopCat.equalsIgnoreCase(v.getCategoryName()))
+                    .findFirst()
+                    .orElse(null)
+                    : null;
+            if (topVar != null && topVar.getAvg3MonthSpent() > 0) {
+                String trendTxt = topVar.getDeltaPct() > 0
+                        ? "tăng +" + topVar.getDeltaPct() + "% so với TB 3 tháng (" + formatVND(topVar.getAvg3MonthSpent()) + ")"
+                        : "thấp hơn " + Math.abs(topVar.getDeltaPct()) + "% so với TB 3 tháng (" + formatVND(topVar.getAvg3MonthSpent()) + ")";
+                m3.put("detail", "Đã chi " + formatVND(topCategoryAmount) + " — " + trendTxt
+                        + ", hệ số co giãn CV = " + String.format(Locale.US, "%.2f", topVar.getCvElasticity())
+                        + " (sàn lịch sử P25: " + formatVND(topVar.getP25Floor()) + ").");
+            } else {
+                m3.put("detail", "Đã chi " + formatVND(topCategoryAmount) + " trong kỳ phân tích hiện tại.");
+            }
+            insights.add(m3);
+        }
+
+        ProtectionEffectivenessService.EffectivenessReportResponse effectivenessReport =
+                protectionEffectivenessService.buildUserReport(userId, allTx, today);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("healthScore", healthScore);
@@ -356,6 +379,7 @@ public class FinancialAdvisorController {
         result.put("groqConfigured", groqAiService.isConfigured());
         result.put("insights", insights);
         result.put("cashflowProtection", protectionPlan);
+        result.put("effectivenessReport", effectivenessReport);
         return ResponseEntity.ok(result);
     }
 
@@ -540,12 +564,15 @@ public class FinancialAdvisorController {
                 currentUser.getMonthlyBudgetLimit() != null ? currentUser.getMonthlyBudgetLimit() : 0.0
         );
 
+        ProtectionEffectivenessService.EffectivenessReportResponse effectivenessReport =
+                protectionEffectivenessService.buildUserReport(userId, allTx, today);
+
         String systemPrompt = buildFinancialSystemPrompt(
                 userName, today, monthParam, targetYmStr, dayPassed, daysInMonth, daysRemaining, timeElapsedPct,
                 totalBalance, wallets, periodIncome, periodExpense, monthIncome, monthExpense,
                 effectiveBudget, overallSafeDaily, dailyRunRate, projectedMonthExpense, projectedEndBalance,
                 sortedPeriodCats, burnRateDetails, anomalyList, goals, recurrings, allTx, avgMonthlySaving,
-                protectionPlan
+                protectionPlan, effectivenessReport
         );
 
         GroqAiService.AiReply groqReply = groqAiService.chat(systemPrompt, req.getHistory(), rawQuestion);
@@ -562,7 +589,7 @@ public class FinancialAdvisorController {
                 totalBalance, wallets, periodIncome, periodExpense, monthIncome, monthExpense,
                 effectiveBudget, effectiveSpent, overallSafeDaily, dailyRunRate, projectedMonthExpense, projectedEndBalance,
                 sortedPeriodCats, burnRateDetails, anomalyList, goals, recurrings, allTx, avgMonthlySaving,
-                protectionPlan
+                protectionPlan, effectivenessReport
         );
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -585,7 +612,8 @@ public class FinancialAdvisorController {
             List<Map.Entry<String, Double>> sortedPeriodCats, List<String> burnRateDetails,
             List<String> anomalyList, List<SavingsGoal> goals, List<RecurringTransaction> recurrings,
             List<Transaction> allTx, double avgMonthlySaving,
-            CashflowProtectionService.CashflowProtectionPlan protectionPlan
+            CashflowProtectionService.CashflowProtectionPlan protectionPlan,
+            ProtectionEffectivenessService.EffectivenessReportResponse effectivenessReport
     ) {
         StringBuilder sb = new StringBuilder();
         sb.append("Bạn là Trợ lý Tài chính Cá nhân thông minh của hệ thống HTR FinMind.\n");
@@ -598,7 +626,8 @@ public class FinancialAdvisorController {
         sb.append("- TUYỆT ĐỐI chỉ sử dụng số liệu thật trong dữ liệu dưới đây; không tự bịa con số. Nếu thiếu dữ liệu hãy nói rõ.\n");
         sb.append("- Trình bày gọn gàng bằng Markdown (**in đậm** con số quan trọng, gạch đầu dòng ngắn gọn), không lặp lại nguyên báo cáo dài nếu người dùng chỉ hỏi 1 câu ngắn.\n");
         sb.append("- Nếu người dùng hỏi lời khuyên (mua sắm, cắt giảm, lập kế hoạch, tiết kiệm, đầu tư), hãy tính toán cụ thể dựa trên số dư, thu nhập, chi tiêu, mục tiêu và hạn mức thực tế rồi đưa ra khuyến nghị rõ ràng.\n");
-        sb.append("- Khi người dùng nhắc tới vượt hạn mức, quá hạn mức hoặc bảo vệ dòng tiền, hãy luôn chia rõ 2 phần hành động cụ thể dựa trên mục 9 dưới đây: (1) Ứng phó ngay trong tháng này và (2) Phòng ngừa cho tháng sau kèm con số điều chỉnh hạn mức.\n\n");
+        sb.append("- Khi người dùng nhắc tới vượt hạn mức, quá hạn mức hoặc bảo vệ dòng tiền, hãy luôn chia rõ 2 phần hành động định lượng dựa trên mục 9 dưới đây: (1) Ứng phó ngay trong tháng này và (2) Phòng ngừa cho tháng sau kèm cơ sở thống kê (CV, sàn P25).\n");
+        sb.append("- Khi người dùng hỏi về hiệu quả các đề xuất đã áp dụng, cam kết đang theo dõi hoặc kết quả trước – sau, hãy trích dẫn chính xác số liệu từ mục 10 (nhịp chi trước → sau, số tiền thực tế bảo vệ được, tỷ lệ ngày tuân thủ và điểm hiệu quả /100).\n\n");
 
         sb.append("=== HỒ SƠ TÀI CHÍNH THỜI GIAN THỰC ===\n");
         sb.append("Người dùng: ").append(userName).append(" | Hôm nay: ").append(today).append("\n");
@@ -676,6 +705,7 @@ public class FinancialAdvisorController {
         }
 
         sb.append(cashflowProtectionService.formatForAiPrompt(protectionPlan));
+        sb.append(protectionEffectivenessService.formatEffectivenessForAiPrompt(effectivenessReport));
 
         return sb.toString();
     }
@@ -690,13 +720,42 @@ public class FinancialAdvisorController {
             List<Map.Entry<String, Double>> sortedPeriodCats, List<String> burnRateDetails,
             List<String> anomalyList, List<SavingsGoal> goals, List<RecurringTransaction> recurrings,
             List<Transaction> allTx, double avgMonthlySaving,
-            CashflowProtectionService.CashflowProtectionPlan protectionPlan
+            CashflowProtectionService.CashflowProtectionPlan protectionPlan,
+            ProtectionEffectivenessService.EffectivenessReportResponse effectivenessReport
     ) {
         StringBuilder reply = new StringBuilder();
 
         if (q.matches("^(xin chao|chao|hello|hi|hey|alo|chao ban|chao ai).*") && q.length() <= 30) {
             return "Chào **" + userName + "**! Mình đã nắm toàn bộ số liệu ví (**" + formatVND(totalBalance)
-                    + "**), thu chi tháng **" + targetYmStr + "** và mục tiêu tiết kiệm của bạn. Bạn muốn mình kiểm tra giao dịch gần nhất, tính hạn mức an toàn mỗi ngày, hay tư vấn kế hoạch mua sắm/tiết kiệm?";
+                    + "**), thu chi tháng **" + targetYmStr + "** và mục tiêu tiết kiệm của bạn. Bạn muốn mình kiểm tra giao dịch gần nhất, tính hạn mức an toàn mỗi ngày, hay xem báo cáo hiệu quả các cam kết bảo vệ dòng tiền?";
+        }
+
+        if (containsAny(q, "hieu qua", "cam ket", "hau kiem", "ket qua ap dung", "danh gia de xuat", "tuan thu", "quy dao")) {
+            if (effectivenessReport == null || effectivenessReport.getTotalCommitments() == 0) {
+                return "Hiện bạn chưa kích hoạt cam kết bảo vệ dòng tiền nào. Hãy bấm **Cam kết & Áp dụng** ở một đề xuất định lượng để hệ thống bắt đầu đo lường hiệu quả Trước – Sau trực tiếp trên dữ liệu giao dịch thực tế.";
+            }
+            reply.append("**Báo cáo hiệu quả thực thi đề xuất bảo vệ dòng tiền**\n\n");
+            reply.append(effectivenessReport.getAdaptiveConclusion()).append("\n\n");
+            reply.append(String.format("- **Tổng tiền thực tế đã bảo vệ:** **+%s**\n", formatVND(effectivenessReport.getTotalActualSaved())));
+            reply.append(String.format("- **Tỷ lệ ngày tuân thủ TB:** **%.1f%%** | **Giảm nhịp chi/ngày TB:** **%.1f%%** | **Điểm hiệu quả TB:** **%d/100**\n\n",
+                    effectivenessReport.getAvgComplianceRatePct(),
+                    effectivenessReport.getAvgBurnReductionPct(),
+                    effectivenessReport.getAvgEffectivenessScore()));
+            for (ProtectionEffectivenessService.CommitmentEvaluationDto e : effectivenessReport.getAllEvaluations()) {
+                reply.append(String.format("- **[%s • %s • %d/100 - %s]** %s: Trước **%s/ngày** → Sau **%s/ngày** (**%.1f%%**), giữ lại **%s**, tuân thủ **%d/%d ngày**.\n",
+                        e.getTargetMonth(),
+                        "ACTIVE".equalsIgnoreCase(e.getStatus()) ? "Đang theo dõi" : "Đã hoàn tất",
+                        e.getEffectivenessScore(),
+                        e.getVerdictLabel(),
+                        e.getTitle(),
+                        formatVND(e.getBaselineDailyRate()),
+                        formatVND(e.getActualPostDailyRate()),
+                        e.getBurnRateDeltaPct(),
+                        formatVND(e.getActualSavedAmount()),
+                        e.getCompliantDays(),
+                        e.getDaysTracked()));
+            }
+            return reply.toString();
         }
 
         if (containsAny(q, "bao ve dong tien", "vuot han muc", "qua han muc", "chong vuot", "cuu dong tien", "tai phan bo", "bu tru", "han muc thang sau", "de xuat han muc")) {

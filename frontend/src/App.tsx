@@ -6,7 +6,7 @@ import QuickParseBar from './components/QuickParseBar';
 import CsvImportModal from './components/CsvImportModal';
 import KeywordRulesPanel from './components/KeywordRulesPanel';
 import AnalyticsWidgets from './components/AnalyticsWidgets';
-import CashflowProtectionCard from './components/CashflowProtectionCard';
+import CashflowProtectionCard, { type ProtectionTabKey } from './components/CashflowProtectionCard';
 import ProfileModal from './components/ProfileModal';
 import AdminPanel from './components/AdminPanel';
 import CalendarLedgerView from './components/CalendarLedgerView';
@@ -416,6 +416,15 @@ export default function App() {
   const [catTypeFilter, setCatTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
   const [showMobileTxFilters, setShowMobileTxFilters] = useState<boolean>(false);
   const [aiMobileView, setAiMobileView] = useState<'chat' | 'report'>('chat');
+  const [aiProtectionTab, setAiProtectionTab] = useState<ProtectionTabKey>('proposals');
+  const [aiProtectionTabSeq, setAiProtectionTabSeq] = useState<number>(0);
+
+  const openAiProtectionTab = (tab: ProtectionTabKey = 'proposals') => {
+    setAiProtectionTab(tab);
+    setAiProtectionTabSeq((s) => s + 1);
+    setAiMobileView('report');
+    setActiveTab('ai');
+  };
   const [tabAnimClass, setTabAnimClass] = useState<'apple-tab-enter' | 'tab-slide-left' | 'tab-slide-right'>('apple-tab-enter');
   const [sheetDragY, setSheetDragY] = useState<number>(0);
   const sheetDragYRef = useRef<number>(0);
@@ -528,6 +537,111 @@ export default function App() {
       showToast(err?.response?.data?.message || 'Không thể cập nhật ngân sách tháng');
       return false;
     }
+  };
+
+  const handleCommitProtectionAction = async (action: any): Promise<boolean> => {
+    try {
+      const res = await axiosClient.post('/protection/commit', {
+        targetMonth: aiReport?.cashflowProtection?.month || selectedMonth,
+        horizon: action.horizon || 'CURRENT_MONTH',
+        actionCode: action.code,
+        title: action.title,
+        detail: action.detail,
+        metricFormula: action.formulaNote,
+        feasibilityScore: action.feasibilityScore,
+        targetCategoryId: action.targetCategoryId,
+        categoryName: action.categoryName,
+        sourceCategoryId: action.sourceCategoryId,
+        sourceCategoryName: action.sourceCategoryName,
+        suggestedDailyCap: action.suggestedDailyCap,
+        suggestedCategoryLimit: action.suggestedCategoryLimit,
+        reallocationAmount: action.reallocationAmount,
+        expectedSavingAmount: action.impactAmount,
+      });
+      if (
+        action.code === 'NEXT_MONTH_BUDGET' &&
+        Number(action.suggestedCategoryLimit) > 0 &&
+        user
+      ) {
+        const nextUser = { ...user, monthlyBudgetLimit: Number(action.suggestedCategoryLimit) };
+        setUser(nextUser);
+        localStorage.setItem('user', JSON.stringify(nextUser));
+      }
+      if (res.data?.effectivenessReport) {
+        setAiReport((prev: any) =>
+          prev ? { ...prev, effectivenessReport: res.data.effectivenessReport } : prev
+        );
+      }
+      await refreshAll(selectedMonth);
+      showToast('Đã kích hoạt cam kết & bắt đầu đo lường hiệu quả thực tế', 'success');
+      return true;
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể kích hoạt cam kết bảo vệ dòng tiền');
+      return false;
+    }
+  };
+
+  const handleApplyAllSmartBudgets = async (
+    items: { categoryId: number; suggestedLimit: number }[],
+    recommendedMonthlyBudget?: number
+  ): Promise<boolean> => {
+    try {
+      const res = await axiosClient.post('/protection/apply-smart-budgets', {
+        targetMonth: aiReport?.cashflowProtection?.month || selectedMonth,
+        forNextMonth: true,
+        monthlyBudgetLimit: recommendedMonthlyBudget,
+        items,
+      });
+      if (recommendedMonthlyBudget && recommendedMonthlyBudget > 0 && user) {
+        const nextUser = { ...user, monthlyBudgetLimit: recommendedMonthlyBudget };
+        setUser(nextUser);
+        localStorage.setItem('user', JSON.stringify(nextUser));
+      }
+      if (res.data?.effectivenessReport) {
+        setAiReport((prev: any) =>
+          prev ? { ...prev, effectivenessReport: res.data.effectivenessReport } : prev
+        );
+      }
+      await refreshAll(selectedMonth);
+      showToast(
+        `Đã áp dụng & theo dõi hạn mức định lượng cho ${res.data?.updatedCount ?? items.length} danh mục`,
+        'success'
+      );
+      return true;
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể áp dụng bộ hạn mức định lượng');
+      return false;
+    }
+  };
+
+  const handleCompleteCommitment = async (commitmentId: number): Promise<boolean> => {
+    try {
+      const res = await axiosClient.post(`/protection/commitments/${commitmentId}/complete`);
+      setAiReport((prev: any) => (prev ? { ...prev, effectivenessReport: res.data } : prev));
+      showToast('Đã chốt báo cáo hậu kiểm hiệu quả cam kết', 'success');
+      return true;
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể chốt báo cáo cam kết');
+      return false;
+    }
+  };
+
+  const handleDeleteCommitment = (commitmentId: number, title: string) => {
+    requestConfirm({
+      title: 'Hủy theo dõi cam kết',
+      message: `Bạn có muốn dừng theo dõi và xóa cam kết "${title}" không?`,
+      confirmLabel: 'Hủy cam kết',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const res = await axiosClient.delete(`/protection/commitments/${commitmentId}`);
+          setAiReport((prev: any) => (prev ? { ...prev, effectivenessReport: res.data } : prev));
+          showToast('Đã hủy theo dõi cam kết', 'info');
+        } catch (err: any) {
+          showToast(err?.response?.data?.message || 'Không thể hủy cam kết');
+        }
+      },
+    });
   };
 
   const fetchAnalytics = async (monthVal = selectedMonth) => {
@@ -2271,9 +2385,10 @@ export default function App() {
               analytics={analyticsOverview}
               loading={analyticsLoading}
               transactions={transactions}
+              effectivenessReport={aiReport?.effectivenessReport}
               onOpenBudgetSettings={() => setShowProfileModal(true)}
               onOpenCategories={() => setActiveTab('categories')}
-              onOpenAiProtection={() => { setActiveTab('ai'); setAiMobileView('report'); }}
+              onOpenAiProtection={(tab) => openAiProtectionTab(tab || 'proposals')}
             />
 
             {/* Tier 5: Recent Transactions */}
@@ -3024,7 +3139,7 @@ export default function App() {
                   Đang phân tích dữ liệu tài chính của bạn...
                 </div>
               ) : aiReport ? (
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 apple-stagger">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 apple-stagger">
                   <div className="col-span-2 lg:col-span-1 bg-[#141413] text-white p-5 sm:p-6 rounded-2xl border border-black/10 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs text-white/70 font-medium">Điểm sức khỏe tài chính</span>
@@ -3056,6 +3171,28 @@ export default function App() {
                       Chiếm <strong className="text-[#C25432]">{aiReport.topCategoryPct}%</strong> ({formatVND(aiReport.topCategoryAmount)})
                     </p>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiProtectionTab('report');
+                      setAiProtectionTabSeq((s) => s + 1);
+                    }}
+                    className="col-span-2 lg:col-span-1 text-left bg-white hover:bg-[#fafaf8] p-4 sm:p-6 rounded-2xl border border-black/[0.08] shadow-2xs flex flex-col justify-between transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141413]"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-medium text-[#575753]">Hiệu quả thực thi đề xuất AI</span>
+                      <ShieldCheck className="w-4 h-4 text-[#1F5F5B] shrink-0" />
+                    </div>
+                    <div className="text-xl sm:text-2xl font-bold text-[#1F5F5B] my-1 tabular-nums truncate">
+                      +{formatVND(aiReport.effectivenessReport?.totalActualSaved || 0)}
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-[#575753] tabular-nums">
+                      {(aiReport.effectivenessReport?.totalCommitments || 0) > 0
+                        ? `Điểm hậu kiểm TB ${aiReport.effectivenessReport.avgEffectivenessScore}/100 • Xem biểu đồ →`
+                        : 'Bấm để mở báo cáo đối chứng Trước – Sau →'}
+                    </p>
+                  </button>
                 </div>
               ) : (
                 <div className="bg-white p-8 rounded-2xl border border-black/[0.08] text-center space-y-3">
@@ -3128,12 +3265,22 @@ export default function App() {
 
                   <CashflowProtectionCard
                     plan={aiReport?.cashflowProtection}
+                    effectivenessReport={aiReport?.effectivenessReport}
                     currentMonthlyBudget={user?.monthlyBudgetLimit}
+                    requestedTab={aiProtectionTab}
+                    requestedTabSeq={aiProtectionTabSeq}
+                    onCommitAction={handleCommitProtectionAction}
+                    onApplyAllSmartBudgets={handleApplyAllSmartBudgets}
+                    onCompleteCommitment={handleCompleteCommitment}
+                    onDeleteCommitment={handleDeleteCommitment}
                     onApplyCategoryLimit={handleApplySuggestedCategoryLimit}
                     onApplyMonthlyBudget={handleApplySuggestedMonthlyBudget}
-                    onAskAiDetailed={() => {
+                    onAskAiDetailed={(promptText) => {
                       setAiMobileView('chat');
-                      handleAskAi('Tôi đang có nguy cơ hoặc đã vượt hạn mức, hãy lập kế hoạch chi tiết bảo vệ dòng tiền tháng này và tháng sau giúp tôi');
+                      handleAskAi(
+                        promptText ||
+                          'Tôi đang có nguy cơ hoặc đã vượt hạn mức, hãy lập kế hoạch định lượng bảo vệ dòng tiền tháng này và tháng sau giúp tôi'
+                      );
                     }}
                   />
                 </div>
@@ -3171,7 +3318,7 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                    {['Bảo vệ dòng tiền khi vượt hạn mức?', 'Mục nào chi quá tay?', 'Tiết kiệm ổn không?', 'Gợi ý cắt giảm chi?'].map((q) => (
+                    {['Báo cáo hiệu quả đề xuất đã áp dụng?', 'Bảo vệ dòng tiền khi vượt hạn mức?', 'Mục nào chi quá tay?', 'Gợi ý cắt giảm chi?'].map((q) => (
                       <button
                         key={q}
                         type="button"
@@ -3805,7 +3952,7 @@ export default function App() {
             </div>
 
             <div className="px-3 py-2 bg-[#f7f7f5] border-b border-black/[0.06] flex gap-1.5 overflow-x-auto shrink-0">
-              {['Bảo vệ dòng tiền khi vượt hạn mức?', 'Chi tiêu tháng này?', 'Mục nào vượt hạn mức?', 'Gợi ý tiết kiệm?'].map((q) => (
+              {['Báo cáo hiệu quả đề xuất đã áp dụng?', 'Bảo vệ dòng tiền khi vượt hạn mức?', 'Chi tiêu tháng này?', 'Gợi ý tiết kiệm?'].map((q) => (
                 <button
                   key={q}
                   type="button"

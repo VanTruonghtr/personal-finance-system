@@ -5,9 +5,10 @@ interface AnalyticsWidgetsProps {
   analytics: any;
   loading?: boolean;
   transactions?: any[];
+  effectivenessReport?: any;
   onOpenBudgetSettings: () => void;
   onOpenCategories?: () => void;
-  onOpenAiProtection?: () => void;
+  onOpenAiProtection?: (initialTab?: 'proposals' | 'active' | 'report') => void;
 }
 
 const formatVND = (n: number) =>
@@ -19,7 +20,15 @@ const formatMonthVN = (ym?: string) => {
   return `${m}/${y}`;
 };
 
-export default function AnalyticsWidgets({ analytics, loading, transactions = [], onOpenBudgetSettings, onOpenCategories, onOpenAiProtection }: AnalyticsWidgetsProps) {
+export default function AnalyticsWidgets({
+  analytics,
+  loading,
+  transactions = [],
+  effectivenessReport,
+  onOpenBudgetSettings,
+  onOpenCategories,
+  onOpenAiProtection,
+}: AnalyticsWidgetsProps) {
   if (loading && !analytics) {
     return (
       <div className="bg-white p-6 rounded-2xl border border-black/[0.08] text-xs text-[#575753]">
@@ -205,20 +214,59 @@ export default function AnalyticsWidgets({ analytics, loading, transactions = []
           </div>
         )}
 
-        {needsProtection && onOpenAiProtection && (
-          <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 text-xs text-[#141413]">
-              <ShieldAlert className="w-4 h-4 text-[#B9382C] shrink-0" />
-              <span className="font-medium">Cảnh báo vượt hạn mức — Xem đề xuất bảo vệ dòng tiền tháng này & tháng sau</span>
+        {onOpenAiProtection && (effectivenessReport?.totalCommitments || 0) > 0 ? (
+          <div className="p-3.5 rounded-xl bg-[#f7f7f5] border border-black/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-[#1F5F5B] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#141413] tabular-nums">
+                  {effectivenessReport.activeCount > 0
+                    ? `Đang theo dõi ${effectivenessReport.activeCount} cam kết AI • Đã bảo vệ +${formatVND(effectivenessReport.totalActualSaved || 0)}`
+                    : `Đã đánh giá ${effectivenessReport.completedCount} cam kết AI • Bảo vệ thực tế +${formatVND(effectivenessReport.totalActualSaved || 0)}`}
+                </div>
+                <div className="text-[11px] text-[#575753] mt-0.5 tabular-nums">
+                  Điểm hiệu quả TB <strong>{effectivenessReport.avgEffectivenessScore || 0}/100</strong> • Tuân thủ {effectivenessReport.avgComplianceRatePct || 0}% • Giảm {effectivenessReport.avgBurnReductionPct || 0}% nhịp chi/ngày
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={onOpenAiProtection}
-              className="text-xs font-semibold text-[#B9382C] hover:underline shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B9382C]"
-            >
-              Xem đề xuất AI →
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {needsProtection && effectivenessReport.activeCount === 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAiProtection('proposals')}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white border border-black/[0.10] hover:bg-[#f0efea] text-xs font-semibold text-[#141413] cursor-pointer transition-colors"
+                >
+                  Đề xuất mới
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onOpenAiProtection('report')}
+                className="min-h-[34px] px-3 py-1 rounded-lg bg-[#141413] hover:bg-[#2a2a28] text-xs font-semibold text-white cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141413]"
+              >
+                Báo cáo hiệu quả →
+              </button>
+            </div>
           </div>
+        ) : (
+          needsProtection &&
+          onOpenAiProtection && (
+            <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 text-xs text-[#141413]">
+                <ShieldAlert className="w-4 h-4 text-[#B9382C] shrink-0" />
+                <span className="font-medium">
+                  Cảnh báo vượt hạn mức — Cam kết phương án định lượng để theo dõi hiệu quả Trước – Sau
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenAiProtection('proposals')}
+                className="text-xs font-semibold text-[#B9382C] hover:underline shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B9382C]"
+              >
+                Cam kết với AI →
+              </button>
+            </div>
+          )
         )}
       </div>
 
