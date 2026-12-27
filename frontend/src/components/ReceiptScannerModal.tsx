@@ -77,11 +77,12 @@ async function preprocessImageForOcr(file: File): Promise<{ blob: Blob; previewU
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
-      const maxDim = 1500;
+      const targetMax = 1600;
       let w = img.naturalWidth || img.width;
       let h = img.naturalHeight || img.height;
-      if (w > maxDim || h > maxDim) {
-        const scale = maxDim / Math.max(w, h);
+      const longest = Math.max(w, h);
+      if (longest > 0 && (longest > 1800 || longest < targetMax)) {
+        const scale = targetMax / longest;
         w = Math.round(w * scale);
         h = Math.round(h * scale);
       }
@@ -95,12 +96,38 @@ async function preprocessImageForOcr(file: File): Promise<{ blob: Blob; previewU
       }
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
-      ctx.filter = 'contrast(1.12)';
+      ctx.filter = 'grayscale(1) contrast(1.45)';
       ctx.drawImage(img, 0, 0, w, h);
+      ctx.filter = 'none';
+      // Mild auto-stretch (autocontrast) improves small faded thermal paper fonts
+      try {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        let minL = 255;
+        let maxL = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          const v = data[i];
+          if (v < minL) minL = v;
+          if (v > maxL) maxL = v;
+        }
+        const range = maxL - minL;
+        if (range > 40 && range < 235) {
+          const scaleL = 255 / range;
+          for (let i = 0; i < data.length; i += 4) {
+            const stretched = Math.min(255, Math.max(0, Math.round((data[i] - minL) * scaleL)));
+            data[i] = stretched;
+            data[i + 1] = stretched;
+            data[i + 2] = stretched;
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+      } catch {
+        // Fallback silently if canvas readback fails
+      }
       canvas.toBlob(
         (b) => resolve({ blob: b || file, previewUrl }),
         'image/jpeg',
-        0.9
+        0.92
       );
     };
     img.onerror = () => resolve({ blob: file, previewUrl });

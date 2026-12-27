@@ -318,6 +318,7 @@ public class ReceiptParseService {
                     + "\"merchant\":\"string\",\"transactionDate\":\"YYYY-MM-DD\",\"transactionTime\":\"HH:mm\"|null,\"categoryId\":number|null,\"walletId\":number|null}. "
                     + "Ưu tiên dòng Tổng cộng / Thành tiền / Số tiền giao dịch (bỏ qua tiền khách đưa, tiền thừa, phí giao dịch, số tài khoản, SĐT, mã GD). "
                     + "Nếu hóa đơn có ghi giờ (VD 18:14, 21:30) thì trích transactionTime dạng HH:mm; nếu không có thì trả null. "
+                    + "Sửa lỗi chính tả OCR phổ biến của thương hiệu Việt Nam (VD: 'BACH Hoa YAN'/'BACH HOA ANH' -> 'Bách Hóa Xanh', 'WoWo'/'MoM0' -> 'MoMo'). "
                     + "Đối với description, ưu tiên dòng Nội dung chuyển khoản hoặc tên cửa hàng; tuyệt đối không dùng dòng Phí giao dịch làm mô tả. "
                     + "Đối với walletId, kiểm tra kỹ dòng Thanh toán / Phương thức / Tài khoản nguồn (VD: MoMo, ZaloPay, Vietcombank, Tiền mặt); nếu không ghi rõ thì trả null. "
                     + "Nếu không rõ ngày thì dùng " + todayStr + ". "
@@ -531,6 +532,9 @@ public class ReceiptParseService {
 
     private static String detectMerchant(String fullText, List<String> lines) {
         String normFull = normalizeNoAccent(fullText);
+        if (normFull.contains("bach hoa") || normFull.contains("bhx-")) {
+            return "Bách Hóa Xanh";
+        }
         for (String brand : KNOWN_BRANDS) {
             if (normFull.contains(normalizeNoAccent(brand))) {
                 return brand;
@@ -628,7 +632,8 @@ public class ReceiptParseService {
         }
         if (wn.contains("momo")) {
             return normText.contains("momo") || normText.contains("mo mo")
-                    || normText.contains("m0mo") || normText.contains("mom0");
+                    || normText.contains("m0mo") || normText.contains("mom0")
+                    || normText.contains("wowo") || normText.contains("womo") || normText.contains("mowo");
         }
         if (wn.contains("zalo")) {
             return normText.contains("zalopay") || normText.contains("zalo pay") || normText.contains("zal0pay");

@@ -151,6 +151,37 @@ class ReceiptAndDebtServiceTest {
     }
 
     @Test
+    void receiptParserShouldHandleRealThermalOcrTyposForBhxAndMoMo() {
+        Wallet cash = Wallet.builder().id(1L).name("Ví Tiền Mặt").type("CASH").status("ACTIVE").balance(4_000_000.0).build();
+        Wallet momo = Wallet.builder().id(3L).name("Ví MoMo").type("EWALLET").status("ACTIVE").balance(4_000_000.0).build();
+        Category food = Category.builder().id(4L).name("Ăn uống").type("EXPENSE").build();
+
+        when(walletRepository.findByUserId(1L)).thenReturn(List.of(cash, momo));
+        when(categoryRepository.findByUserIsNullOrUserId(1L)).thenReturn(List.of(food));
+        when(groqAiService.isConfigured()).thenReturn(false);
+        when(quickParseService.parseForUser(anyString(), eq(1L))).thenReturn(
+                QuickParseService.QuickParseResult.builder().valid(true).categoryId(4L).categoryName("Ăn uống").build()
+        );
+
+        String ocr = """
+                BACH Hoa YAN
+                Số HĐ: BHX-261226-0418
+                Wgày: 26/12/2026 18:14
+                = TONG CONG: 187.000 đ
+                Thanh toán: WoWo
+                """;
+
+        ReceiptParseService.ReceiptParseResult res = receiptParseService.parseReceiptText(ocr, 1L);
+        assertTrue(res.isValid());
+        assertEquals(187_000.0, res.getAmount());
+        assertEquals("2026-12-26", res.getTransactionDate());
+        assertEquals("18:14", res.getTransactionTime());
+        assertEquals(3L, res.getWalletId());
+        assertEquals("Ví MoMo", res.getWalletName());
+        assertTrue(res.getDescription().contains("Bách Hóa Xanh"));
+    }
+
+    @Test
     void splitBillShouldDivideEquallyAndSettlePartialThenFull() {
         User owner = User.builder().id(1L).email("u@test.com").build();
         when(currentUserService.getCurrentUser()).thenReturn(owner);
